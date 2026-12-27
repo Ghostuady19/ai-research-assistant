@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-research-assistant"
-version = "0.1.0"
-description = "Local-first research assistant with document ingestion and grounded retrieval"
+version = "0.2.0"
+description = "Hybrid RAG research platform with OpenAI and Ollama providers"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -16,6 +16,8 @@ dependencies = [
   "python-multipart>=0.0.9",
   "pydantic-settings>=2.4,<3.0",
   "openai>=1.40,<3.0",
+  "pypdf>=5,<7",
+  "python-docx>=1.1,<2",
 ]
 
 [project.optional-dependencies]
