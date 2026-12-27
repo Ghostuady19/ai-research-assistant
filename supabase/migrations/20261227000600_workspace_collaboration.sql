@@ -13,7 +13,7 @@ create table if not exists public.research_workspace_invitations (
     invited_by uuid not null references auth.users(id) on delete cascade,
     accepted_by uuid references auth.users(id) on delete set null,
     accepted_at timestamptz,
-    expires_at timestamptz not null default (now() + interval '7 days'),
+    expires_at timestamptz not null default (now() + interval '1 hour'),
     created_at timestamptz not null default now(),
     check (
         (status = 'accepted' and accepted_at is not null)
