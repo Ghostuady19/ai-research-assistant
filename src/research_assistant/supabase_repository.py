@@ -2,7 +2,7 @@ import hashlib
 import json
 import mimetypes
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -52,7 +52,13 @@ class SupabaseRepository:
         except (URLError, TimeoutError, json.JSONDecodeError) as exc:
             raise RuntimeError("Supabase database is temporarily unavailable") from exc
 
-    def _storage_request(self, method: str, path: str, raw: bytes | None = None, media_type: str = "application/octet-stream") -> object:
+    def _storage_request(
+        self,
+        method: str,
+        path: str,
+        raw: bytes | None = None,
+        media_type: str = "application/octet-stream",
+    ) -> object:
         url = f"{self.base_url}/storage/v1/{path}"
         request = Request(
             url,
@@ -160,7 +166,7 @@ class SupabaseRepository:
                 self._delete_storage_object(object_path)
             self._request(
                 "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
-                {"status": "processing", "attempts": 1, "started_at": datetime.now(timezone.utc).isoformat()},
+                {"status": "processing", "attempts": 1, "started_at": datetime.now(UTC).isoformat()},
             )
             self._storage_request(
                 "POST", f"object/research-documents/{object_path}", raw_bytes, media_type
