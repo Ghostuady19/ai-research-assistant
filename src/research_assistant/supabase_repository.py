@@ -15,7 +15,7 @@ from research_assistant.models import Source
 class SupabaseRepository:
     """Small PostgREST repository using the caller's JWT so database RLS remains authoritative."""
 
-    def __init__(self, access_token: str, user_id: str):
+    def __init__(self, access_token: str, user_id: str, selected_workspace_id: str | None = None):
         settings = get_settings()
         if not settings.supabase_url or not settings.supabase_publishable_key:
             raise RuntimeError("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are required")
@@ -25,6 +25,7 @@ class SupabaseRepository:
         self.api_key = settings.supabase_publishable_key
         self.access_token = access_token
         self.user_id = user_id
+        self._selected_workspace_id = selected_workspace_id
         self._workspace_id: str | None = None
 
     def _request(self, method: str, path: str, payload: object | None = None) -> object:
@@ -99,8 +100,46 @@ class SupabaseRepository:
         except (HTTPError, URLError, TimeoutError):
             return
 
+    def list_workspaces(self) -> list[dict]:
+        query = urlencode({
+            "select": "workspace_id,role,created_at",
+            "order": "created_at.asc",
+        })
+        memberships = self._request("GET", f"research_workspace_members?{query}")
+        workspace_ids = [item["workspace_id"] for item in memberships]
+        if not workspace_ids:
+            self.workspace_id()
+            return self.list_workspaces()
+        ids = ",".join(workspace_ids)
+        workspaces = self._request(
+            "GET",
+            "research_workspaces?" + urlencode({
+                "select": "id,name,owner_id,created_at",
+                "id": f"in.({ids})",
+                "order": "created_at.asc",
+            }),
+        )
+        roles = {item["workspace_id"]: item["role"] for item in memberships}
+        return [{**item, "role": roles.get(item["id"], "member")} for item in workspaces]
+
     def workspace_id(self) -> str:
         if self._workspace_id:
+            return self._workspace_id
+        if self._selected_workspace_id:
+            try:
+                uuid.UUID(self._selected_workspace_id)
+            except (TypeError, ValueError, AttributeError) as exc:
+                raise PermissionError("The selected workspace ID is invalid") from exc
+            query = urlencode({
+                "select": "workspace_id",
+                "workspace_id": f"eq.{self._selected_workspace_id}",
+                "user_id": f"eq.{self.user_id}",
+                "limit": "1",
+            })
+            membership = self._request("GET", f"research_workspace_members?{query}")
+            if not membership:
+                raise PermissionError("You are not a member of the selected workspace")
+            self._workspace_id = self._selected_workspace_id
             return self._workspace_id
         query = urlencode({"select": "workspace_id", "order": "created_at.asc", "limit": "1"})
         memberships = self._request("GET", f"research_workspace_members?{query}")

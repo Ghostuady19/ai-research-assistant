@@ -3,8 +3,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from research_assistant.auth import AuthContext, get_auth_context
@@ -52,6 +52,11 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
+@app.exception_handler(PermissionError)
+async def workspace_permission_error(_: Request, exc: PermissionError):
+    return JSONResponse(status_code=403, content={"detail": str(exc)})
+
+
 @app.get("/", include_in_schema=False)
 def dashboard():
     return FileResponse(STATIC_DIR / "index.html")
@@ -92,7 +97,7 @@ async def ingest_uploaded_file(
     if len(raw) > get_settings().max_upload_mb * 1_000_000:
         raise HTTPException(status_code=413, detail="File exceeds upload size limit")
     try:
-        doc_id, count = ingest_bytes(filename, raw, auth.user_id, auth.access_token)
+        doc_id, count = ingest_bytes(filename, raw, auth.user_id, auth.access_token, auth.workspace_id)
     except (ValueError, UnicodeDecodeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -108,7 +113,7 @@ async def ingest_uploaded_file(
 @app.post("/ingest/folder")
 def ingest_inbox(auth: Annotated[AuthContext, Depends(get_auth_context)]):
     try:
-        results = ingest_folder(get_settings().inbox_path, auth.user_id, auth.access_token)
+        results = ingest_folder(get_settings().inbox_path, auth.user_id, auth.access_token, auth.workspace_id)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {
@@ -123,7 +128,7 @@ def ingest_inbox(auth: Annotated[AuthContext, Depends(get_auth_context)]):
 @app.post("/ask", response_model=AskResponse)
 def ask(request: AskRequest, auth: Annotated[AuthContext, Depends(get_auth_context)]):
     try:
-        sources = search_chunks(request.question, request.top_k, auth.user_id, auth.access_token)
+        sources = search_chunks(request.question, request.top_k, auth.user_id, auth.access_token, auth.workspace_id)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     answer, mode = build_grounded_answer(request.question, sources, request.provider)
@@ -134,14 +139,14 @@ def ask(request: AskRequest, auth: Annotated[AuthContext, Depends(get_auth_conte
 def research(request: ResearchRequest, auth: Annotated[AuthContext, Depends(get_auth_context)]):
     try:
         subquestions, synthesis, sources, web_sources = run_research(
-            request.question, request.top_k, request.include_web, auth.user_id, auth.access_token
+            request.question, request.top_k, request.include_web, auth.user_id, auth.access_token, auth.workspace_id
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     run_id = None
     if get_settings().database_backend.lower() == "supabase":
         try:
-            repository = SupabaseRepository(auth.access_token or "", auth.user_id)
+            repository = SupabaseRepository(auth.access_token or "", auth.user_id, auth.workspace_id)
             run_id = repository.create_research_run(
                 request.question,
                 synthesis,
@@ -160,12 +165,25 @@ def research(request: ResearchRequest, auth: Annotated[AuthContext, Depends(get_
     )
 
 
+@app.get("/workspaces")
+def list_workspaces(auth: Annotated[AuthContext, Depends(get_auth_context)]):
+    if get_settings().database_backend.lower() != "supabase":
+        return {"workspaces": [{"id": "local", "name": "Local Workspace", "role": "owner"}]}
+    try:
+        workspaces = SupabaseRepository(
+            auth.access_token or "", auth.user_id, auth.workspace_id
+        ).list_workspaces()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"workspaces": workspaces}
+
+
 @app.get("/research/history")
 def research_history(auth: Annotated[AuthContext, Depends(get_auth_context)], limit: int = 50):
     if get_settings().database_backend.lower() != "supabase":
         return {"runs": []}
     try:
-        runs = SupabaseRepository(auth.access_token or "", auth.user_id).list_research_runs(limit)
+        runs = SupabaseRepository(auth.access_token or "", auth.user_id, auth.workspace_id).list_research_runs(limit)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"runs": runs}
@@ -176,7 +194,7 @@ def ingestion_jobs(auth: Annotated[AuthContext, Depends(get_auth_context)], limi
     if get_settings().database_backend.lower() != "supabase":
         return {"jobs": []}
     try:
-        jobs = SupabaseRepository(auth.access_token or "", auth.user_id).list_ingestion_jobs(limit)
+        jobs = SupabaseRepository(auth.access_token or "", auth.user_id, auth.workspace_id).list_ingestion_jobs(limit)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"jobs": jobs}
@@ -187,7 +205,7 @@ def audit_events(auth: Annotated[AuthContext, Depends(get_auth_context)], limit:
     if get_settings().database_backend.lower() != "supabase":
         return {"events": []}
     try:
-        events = SupabaseRepository(auth.access_token or "", auth.user_id).list_audit_events(limit)
+        events = SupabaseRepository(auth.access_token or "", auth.user_id, auth.workspace_id).list_audit_events(limit)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"events": events}
@@ -197,7 +215,7 @@ def audit_events(auth: Annotated[AuthContext, Depends(get_auth_context)], limit:
 def list_documents(auth: Annotated[AuthContext, Depends(get_auth_context)]):
     if get_settings().database_backend.lower() == "supabase":
         try:
-            documents = SupabaseRepository(auth.access_token or "", auth.user_id).list_documents()
+            documents = SupabaseRepository(auth.access_token or "", auth.user_id, auth.workspace_id).list_documents()
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {"documents": documents}

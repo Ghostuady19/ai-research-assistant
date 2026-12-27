@@ -8,12 +8,13 @@ from research_assistant.supabase_repository import SupabaseRepository
 
 
 def search_chunks(
-    query: str, top_k: int = 5, user_id: str = "local", access_token: str | None = None
+    query: str, top_k: int = 5, user_id: str = "local", access_token: str | None = None,
+    workspace_id: str | None = None,
 ) -> list[Source]:
     if getattr(get_settings(), "database_backend", "sqlite").lower() == "supabase":
         if not access_token:
             raise RuntimeError("A verified Supabase access token is required for Postgres retrieval")
-        return SupabaseRepository(access_token, user_id).search_chunks(query, top_k)
+        return SupabaseRepository(access_token, user_id, workspace_id).search_chunks(query, top_k)
 
     terms = [term.replace('"', '""') for term in query.split() if term.strip()]
     if not terms:

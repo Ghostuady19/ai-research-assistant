@@ -47,6 +47,7 @@ def extract_text(filename: str, raw: bytes) -> str:
 def ingest_text(
     filename: str, text: str, user_id: str = "local", access_token: str | None = None,
     raw_bytes: bytes | None = None, media_type: str | None = None,
+    workspace_id: str | None = None,
 ) -> tuple[int | str, int]:
     settings = get_settings()
     backend = getattr(settings, "database_backend", "sqlite").lower()
@@ -54,7 +55,7 @@ def ingest_text(
         if not access_token:
             raise RuntimeError("A verified Supabase access token is required for Postgres storage")
         payload = raw_bytes if raw_bytes is not None else text.encode("utf-8")
-        return SupabaseRepository(access_token, user_id).enqueue_document(
+        return SupabaseRepository(access_token, user_id, workspace_id).enqueue_document(
             Path(filename).name,
             payload,
             media_type or mimetypes.guess_type(filename)[0] or "application/octet-stream",
@@ -92,13 +93,14 @@ def ingest_text(
 
 
 def ingest_bytes(
-    filename: str, raw: bytes, user_id: str = "local", access_token: str | None = None
+    filename: str, raw: bytes, user_id: str = "local", access_token: str | None = None,
+    workspace_id: str | None = None,
 ) -> tuple[int | str, int]:
     settings = get_settings()
     if getattr(settings, "database_backend", "sqlite").lower() == "supabase":
         if not access_token:
             raise RuntimeError("A verified Supabase access token is required for Postgres storage")
-        return SupabaseRepository(access_token, user_id).enqueue_document(
+        return SupabaseRepository(access_token, user_id, workspace_id).enqueue_document(
             Path(filename).name,
             raw,
             mimetypes.guess_type(filename)[0] or "application/octet-stream",
@@ -110,22 +112,27 @@ def ingest_bytes(
         access_token,
         raw,
         mimetypes.guess_type(filename)[0] or "application/octet-stream",
+        workspace_id,
     )
 
 
 def ingest_file(
-    path: Path, user_id: str = "local", access_token: str | None = None
+    path: Path, user_id: str = "local", access_token: str | None = None,
+    workspace_id: str | None = None,
 ) -> tuple[int | str, int]:
     if path.suffix.lower() not in SUPPORTED_SUFFIXES:
         raise ValueError("Unsupported document format")
-    return ingest_bytes(path.name, path.read_bytes(), user_id, access_token)
+    return ingest_bytes(path.name, path.read_bytes(), user_id, access_token, workspace_id)
 
 
-def ingest_folder(folder: Path, user_id: str = "local", access_token: str | None = None):
+def ingest_folder(
+    folder: Path, user_id: str = "local", access_token: str | None = None,
+    workspace_id: str | None = None,
+):
     folder.mkdir(parents=True, exist_ok=True)
     results = []
     for path in sorted(folder.iterdir()):
         if path.is_file() and path.suffix.lower() in SUPPORTED_SUFFIXES:
-            doc_id, count = ingest_file(path, user_id, access_token)
+            doc_id, count = ingest_file(path, user_id, access_token, workspace_id)
             results.append((path.name, doc_id, count))
     return results

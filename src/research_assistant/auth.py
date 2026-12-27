@@ -12,6 +12,7 @@ from research_assistant.config import get_settings
 class AuthContext:
     user_id: str
     access_token: str | None = None
+    workspace_id: str | None = None
 
 
 def verify_supabase_access_token(token: str) -> dict:
@@ -52,11 +53,14 @@ def get_current_user(authorization: str | None = Header(default=None)) -> str:
     return verify_supabase_access_token(token)["id"]
 
 
-def get_auth_context(authorization: str | None = Header(default=None)) -> AuthContext:
+def get_auth_context(
+    authorization: str | None = Header(default=None),
+    x_research_workspace_id: str | None = Header(default=None),
+) -> AuthContext:
     user_id = get_current_user(authorization)
     token = None
     if authorization and authorization.startswith("Bearer "):
         token = authorization.removeprefix("Bearer ").strip()
     if get_settings().database_backend.lower() == "supabase" and not token:
         raise HTTPException(status_code=401, detail="Sign in to access your workspace")
-    return AuthContext(user_id=user_id, access_token=token)
+    return AuthContext(user_id=user_id, access_token=token, workspace_id=x_research_workspace_id)

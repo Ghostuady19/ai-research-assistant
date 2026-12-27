@@ -135,3 +135,54 @@ def test_research_run_persists_sources_and_emits_audit_event(monkeypatch):
     assert calls[0][2]["sources"] == [{"document_id": "doc-1"}]
     assert calls[1][1] == "research_audit_events"
     assert calls[1][2]["event_type"] == "research.completed"
+
+
+def test_selected_workspace_requires_verified_membership(monkeypatch):
+    monkeypatch.setattr(supabase_repository, "get_settings", settings)
+    repository = SupabaseRepository("user-jwt", "user-123", "11111111-1111-4111-8111-111111111111")
+    calls = []
+
+    def fake_request(method, path, payload=None):
+        calls.append((method, path, payload))
+        return []
+
+    monkeypatch.setattr(repository, "_request", fake_request)
+    try:
+        repository.workspace_id()
+    except PermissionError as exc:
+        assert "not a member" in str(exc)
+    else:
+        raise AssertionError("A non-member must not select another workspace")
+    assert len(calls) == 1
+    assert "workspace_id=eq.11111111-1111-4111-8111-111111111111" in calls[0][1]
+    assert "user_id=eq.user-123" in calls[0][1]
+
+
+def test_selected_workspace_is_used_after_membership_check(monkeypatch):
+    monkeypatch.setattr(supabase_repository, "get_settings", settings)
+    repository = SupabaseRepository("user-jwt", "user-123", "22222222-2222-4222-8222-222222222222")
+    calls = []
+
+    def fake_request(method, path, payload=None):
+        calls.append((method, path, payload))
+        return [{"workspace_id": "22222222-2222-4222-8222-222222222222"}]
+
+    monkeypatch.setattr(repository, "_request", fake_request)
+    assert repository.workspace_id() == "22222222-2222-4222-8222-222222222222"
+    assert repository.workspace_id() == "22222222-2222-4222-8222-222222222222"
+    assert len(calls) == 1
+
+
+def test_malformed_workspace_id_is_rejected_before_database_request(monkeypatch):
+    monkeypatch.setattr(supabase_repository, "get_settings", settings)
+    repository = SupabaseRepository("user-jwt", "user-123", "not-a-uuid")
+    monkeypatch.setattr(
+        repository, "_request",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("database should not be queried")),
+    )
+    try:
+        repository.workspace_id()
+    except PermissionError as exc:
+        assert "invalid" in str(exc)
+    else:
+        raise AssertionError("Malformed workspace IDs must be rejected")
