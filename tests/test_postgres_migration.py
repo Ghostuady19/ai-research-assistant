@@ -1,11 +1,8 @@
 from pathlib import Path
 
-MIGRATION = (
-    Path(__file__).resolve().parents[1]
-    / "supabase"
-    / "migrations"
-    / "20261227000100_research_workspace_pgvector.sql"
-)
+ROOT = Path(__file__).resolve().parents[1]
+MIGRATION = ROOT / "supabase" / "migrations" / "20261227000100_research_workspace_pgvector.sql"
+INDEX_MIGRATION = ROOT / "supabase" / "migrations" / "20261227000200_research_foreign_key_indexes.sql"
 
 
 def test_every_research_table_has_row_level_security():
@@ -54,3 +51,17 @@ def test_initial_workspace_membership_cannot_self_assign_privileged_roles():
     assert "user_id = (select auth.uid())" in policy
     assert "role = 'owner'" in policy
     assert "w.owner_id = (select auth.uid())" in policy
+
+
+def test_foreign_key_indexes_cover_supabase_linter_findings():
+    sql = INDEX_MIGRATION.read_text(encoding="utf-8").lower()
+    expected_indexes = [
+        "research_documents_created_by_idx",
+        "research_chunks_document_workspace_idx",
+        "research_jobs_created_by_idx",
+        "research_jobs_document_idx",
+        "research_runs_created_by_idx",
+        "research_audit_actor_idx",
+    ]
+    for index in expected_indexes:
+        assert f"create index if not exists {index}" in sql
