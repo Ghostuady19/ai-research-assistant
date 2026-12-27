@@ -139,3 +139,37 @@ def test_legacy_service_role_jwt_uses_bearer_header(monkeypatch):
     repo = repository(monkeypatch, [])
     assert repo.key == "legacy-service-role-jwt"
     assert repo.use_bearer is True
+
+
+def test_modern_secret_key_is_sent_as_apikey_without_bearer(monkeypatch):
+    monkeypatch.setattr(
+        supabase_admin,
+        "get_settings",
+        lambda: SimpleNamespace(
+            supabase_url="https://example.supabase.co",
+            supabase_secret_key="sb_secret_modern",
+            supabase_service_role_key="legacy-service-role-jwt",
+            public_app_url="https://research.example.com",
+        ),
+    )
+    repo = SupabaseAdminRepository()
+    captured = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self):
+            return b"[]"
+
+    def fake_urlopen(request, timeout):
+        captured.append(request)
+        return Response()
+
+    monkeypatch.setattr(supabase_admin, "urlopen", fake_urlopen)
+    repo._request("GET", "research_workspace_members")
+    assert captured[0].get_header("Apikey") == "sb_secret_modern"
+    assert captured[0].get_header("Authorization") is None
