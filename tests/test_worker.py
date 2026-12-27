@@ -55,7 +55,11 @@ def test_worker_processes_queued_document_and_completes_job(monkeypatch):
 def test_worker_failure_schedules_bounded_retry(monkeypatch):
     instance = worker.IngestionWorker.__new__(worker.IngestionWorker)
     calls = []
-    monkeypatch.setattr(instance, "_request", lambda method, path, payload=None: calls.append((method, path, payload)) or [])
+    def fake_request(method, path, payload=None):
+        calls.append((method, path, payload))
+        return []
+
+    monkeypatch.setattr(instance, "_request", fake_request)
     instance._finish_failure({
         "id": "job-2",
         "document_id": "doc-2",
