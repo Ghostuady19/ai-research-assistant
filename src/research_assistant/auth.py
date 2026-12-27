@@ -54,7 +54,9 @@ def get_current_user(authorization: str | None = Header(default=None)) -> str:
 
 def get_auth_context(authorization: str | None = Header(default=None)) -> AuthContext:
     user_id = get_current_user(authorization)
-    token = authorization.removeprefix("Bearer ").strip() if authorization and authorization.startswith("Bearer ") else None
+    token = None
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.removeprefix("Bearer ").strip()
     if get_settings().database_backend.lower() == "supabase" and not token:
         raise HTTPException(status_code=401, detail="Sign in to access your workspace")
     return AuthContext(user_id=user_id, access_token=token)
