@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
@@ -20,7 +21,7 @@ from research_assistant.research import run_research
 from research_assistant.retrieval import search_chunks
 from research_assistant.services import build_grounded_answer
 
-STATIC_DIR = Path(__file__).resolve().parents[2] / "static"
+STATIC_DIR = Path(os.environ.get("STATIC_DIR", Path(__file__).resolve().parents[2] / "static"))
 
 
 @asynccontextmanager
