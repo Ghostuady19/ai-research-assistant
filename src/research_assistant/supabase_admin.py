@@ -15,27 +15,30 @@ from research_assistant.config import get_settings
 class SupabaseAdminRepository:
     def __init__(self):
         settings = get_settings()
-        if not settings.supabase_url or not settings.supabase_service_role_key:
+        if not settings.supabase_url or not (settings.supabase_secret_key or settings.supabase_service_role_key):
             raise RuntimeError(
                 "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for workspace administration"
             )
         self.base_url = settings.supabase_url.rstrip("/")
-        self.key = settings.supabase_service_role_key
+        self.key = settings.supabase_secret_key or settings.supabase_service_role_key
+        self.use_bearer = not bool(settings.supabase_secret_key)
         self.public_app_url = (settings.public_app_url or "").rstrip("/")
 
     def _request(self, method: str, path: str, payload: object | None = None) -> object:
         body = None if payload is None else json.dumps(payload).encode("utf-8")
+        headers = {
+            "apikey": self.key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Prefer": "return=representation",
+        }
+        if self.use_bearer:
+            headers["Authorization"] = f"Bearer {self.key}"
         request = Request(
             f"{self.base_url}/rest/v1/{path}",
             data=body,
             method=method,
-            headers={
-                "apikey": self.key,
-                "Authorization": f"Bearer {self.key}",
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-                "Prefer": "return=representation",
-            },
+            headers=headers,
         )
         try:
             with urlopen(request, timeout=30) as response:
@@ -51,16 +54,18 @@ class SupabaseAdminRepository:
 
     def _auth_admin_request(self, method: str, path: str, payload: object | None = None) -> object:
         body = None if payload is None else json.dumps(payload).encode("utf-8")
+        headers = {
+            "apikey": self.key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        if self.use_bearer:
+            headers["Authorization"] = f"Bearer {self.key}"
         request = Request(
             f"{self.base_url}/auth/v1/{path}",
             data=body,
             method=method,
-            headers={
-                "apikey": self.key,
-                "Authorization": f"Bearer {self.key}",
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-            },
+            headers=headers,
         )
         try:
             with urlopen(request, timeout=30) as response:
