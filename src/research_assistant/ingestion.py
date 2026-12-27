@@ -48,19 +48,22 @@ def ingest_text(
     filename: str, text: str, user_id: str = "local", access_token: str | None = None,
     raw_bytes: bytes | None = None, media_type: str | None = None,
 ) -> tuple[int | str, int]:
-    if not text.strip():
-        raise ValueError("Document is empty or contains no extractable text")
     settings = get_settings()
-    chunks = chunk_text(text, settings.chunk_size, settings.chunk_overlap)
-    if getattr(settings, "database_backend", "sqlite").lower() == "supabase":
+    backend = getattr(settings, "database_backend", "sqlite").lower()
+    if backend == "supabase":
         if not access_token:
             raise RuntimeError("A verified Supabase access token is required for Postgres storage")
-        return SupabaseRepository(access_token, user_id).ingest_document(
-            Path(filename).name, text, chunks, raw_bytes,
+        payload = raw_bytes if raw_bytes is not None else text.encode("utf-8")
+        return SupabaseRepository(access_token, user_id).enqueue_document(
+            Path(filename).name,
+            payload,
             media_type or mimetypes.guess_type(filename)[0] or "application/octet-stream",
         )
-    if getattr(settings, "database_backend", "sqlite").lower() != "sqlite":
+    if backend != "sqlite":
         raise ValueError("DATABASE_BACKEND must be sqlite or supabase")
+    if not text.strip():
+        raise ValueError("Document is empty or contains no extractable text")
+    chunks = chunk_text(text, settings.chunk_size, settings.chunk_overlap)
 
     digest = hashlib.sha256(f"{user_id}:{text}".encode()).hexdigest()
     initialize_database()
@@ -91,8 +94,21 @@ def ingest_text(
 def ingest_bytes(
     filename: str, raw: bytes, user_id: str = "local", access_token: str | None = None
 ) -> tuple[int | str, int]:
+    settings = get_settings()
+    if getattr(settings, "database_backend", "sqlite").lower() == "supabase":
+        if not access_token:
+            raise RuntimeError("A verified Supabase access token is required for Postgres storage")
+        return SupabaseRepository(access_token, user_id).enqueue_document(
+            Path(filename).name,
+            raw,
+            mimetypes.guess_type(filename)[0] or "application/octet-stream",
+        )
     return ingest_text(
-        filename, extract_text(filename, raw), user_id, access_token, raw,
+        filename,
+        extract_text(filename, raw),
+        user_id,
+        access_token,
+        raw,
         mimetypes.guess_type(filename)[0] or "application/octet-stream",
     )
 
