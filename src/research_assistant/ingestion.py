@@ -54,7 +54,7 @@ def ingest_text(
         if not access_token:
             raise RuntimeError("A verified Supabase access token is required for Postgres storage")
         return SupabaseRepository(access_token, user_id).ingest_document(Path(filename).name, text, chunks)
-    if settings.database_backend.lower() != "sqlite":
+    if getattr(settings, "database_backend", "sqlite").lower() != "sqlite":
         raise ValueError("DATABASE_BACKEND must be sqlite or supabase")
 
     digest = hashlib.sha256(f"{user_id}:{text}".encode()).hexdigest()
