@@ -23,8 +23,8 @@ from research_assistant.models import (
 from research_assistant.research import run_research
 from research_assistant.retrieval import search_chunks
 from research_assistant.services import build_grounded_answer
-from research_assistant.supabase_repository import SupabaseRepository
 from research_assistant.supabase_admin import SupabaseAdminRepository
+from research_assistant.supabase_repository import SupabaseRepository
 
 class WorkspaceInvitationRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
