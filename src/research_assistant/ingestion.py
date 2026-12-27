@@ -2,8 +2,10 @@ import hashlib
 import io
 import json
 from pathlib import Path
+
 from docx import Document
 from pypdf import PdfReader
+
 from research_assistant.config import get_settings
 from research_assistant.database import connection, initialize_database
 from research_assistant.embeddings import embed_text
@@ -42,7 +44,7 @@ def ingest_text(filename: str, text: str, user_id: str = "local") -> tuple[int, 
         raise ValueError("Document is empty or contains no extractable text")
     settings = get_settings()
     chunks = chunk_text(text, settings.chunk_size, settings.chunk_overlap)
-    digest = hashlib.sha256(f"{user_id}:{text}".encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(f"{user_id}:{text}".encode()).hexdigest()
     initialize_database()
     with connection() as conn:
         existing = conn.execute(
