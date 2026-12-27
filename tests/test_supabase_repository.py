@@ -99,9 +99,7 @@ def test_supabase_ingestion_uploads_and_enqueues_without_embedding(monkeypatch):
     monkeypatch.setattr(repository, "_request", fake_request)
     monkeypatch.setattr(repository, "_storage_request", fake_storage)
 
-    document_id, count = repository.ingest_document(
-        "notes.md", "hello world", ["hello world"], b"# hello world", "text/markdown"
-    )
+    document_id, count = repository.enqueue_document("notes.md", b"# hello world", "text/markdown")
 
     assert document_id
     assert count == 0
