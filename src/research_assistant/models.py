@@ -9,6 +9,7 @@ class AskRequest(BaseModel):
 
 class Source(BaseModel):
     document_id: int | str
+    status: str = "queued"
     filename: str
     chunk_index: int
     text: str
