@@ -1,11 +1,20 @@
 import json
 
+from research_assistant.config import get_settings
 from research_assistant.database import connection, initialize_database
 from research_assistant.embeddings import cosine_similarity, embed_text
 from research_assistant.models import Source
+from research_assistant.supabase_repository import SupabaseRepository
 
 
-def search_chunks(query: str, top_k: int = 5, user_id: str = "local") -> list[Source]:
+def search_chunks(
+    query: str, top_k: int = 5, user_id: str = "local", access_token: str | None = None
+) -> list[Source]:
+    if get_settings().database_backend.lower() == "supabase":
+        if not access_token:
+            raise RuntimeError("A verified Supabase access token is required for Postgres retrieval")
+        return SupabaseRepository(access_token, user_id).search_chunks(query, top_k)
+
     terms = [term.replace('"', '""') for term in query.split() if term.strip()]
     if not terms:
         return []
@@ -51,6 +60,14 @@ def search_chunks(query: str, top_k: int = 5, user_id: str = "local") -> list[So
             scores[key]["score"] += 1.0 / (60 + rank)
             scores[key]["method"] = "hybrid"
     ordered = sorted(scores.values(), key=lambda item: item["score"], reverse=True)
-    return [Source(document_id=item["row"]["document_id"], filename=item["row"]["filename"],
-        chunk_index=item["row"]["chunk_index"], text=item["row"]["content"],
-        score=round(item["score"], 6), retrieval=item["method"]) for item in ordered[:top_k]]
+    return [
+        Source(
+            document_id=item["row"]["document_id"],
+            filename=item["row"]["filename"],
+            chunk_index=item["row"]["chunk_index"],
+            text=item["row"]["content"],
+            score=round(item["score"], 6),
+            retrieval=item["method"],
+        )
+        for item in ordered[:top_k]
+    ]
