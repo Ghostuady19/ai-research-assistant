@@ -224,13 +224,22 @@ class SupabaseRepository:
             )
             self._request(
                 "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
-                {"document_id": document_id, "status": "completed", "finished_at": datetime.now(UTC).isoformat()},
+                {
+                    "document_id": document_id,
+                    "status": "completed",
+                    "finished_at": datetime.now(UTC).isoformat(),
+                },
             )
         except Exception as exc:
             try:
                 self._request(
                     "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
-                    {"document_id": document_id, "status": "failed", "error_message": str(exc)[:1000], "finished_at": datetime.now(UTC).isoformat()},
+                    {
+                        "document_id": document_id,
+                        "status": "failed",
+                        "error_message": str(exc)[:1000],
+                        "finished_at": datetime.now(UTC).isoformat(),
+                    },
                 )
                 self._request(
                     "PATCH", f"research_documents?id=eq.{document_id}", {"status": "failed"}
