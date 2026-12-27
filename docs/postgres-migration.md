@@ -9,7 +9,7 @@ AI Research Assistant supports two storage modes:
 
 The hosted database is the dedicated AI Research Assistant Supabase project. The unrelated project in the same organization is not used by this application.
 
-The migration sequence creates the seven research tables, indexes and RLS policies; adds supporting foreign-key indexes; installs dimension-specific vector search functions; configures private Storage and durable worker leases; and adds the collaboration invitation table. All seven research tables and the invitation table have RLS enabled. The invitation table has no grants for `anon` or `authenticated`; it is accessed only by the trusted server using its private service-role credential.
+The migration sequence creates the seven research tables, indexes and RLS policies; adds supporting foreign-key indexes; installs dimension-specific vector search functions; configures private Storage and durable worker leases; and adds the collaboration invitation table. All seven research tables and the invitation table have RLS enabled. The invitation table has no grants for `anon` or `authenticated`; it is accessed only by the trusted server using its private server secret credential.
 
 ## Collaboration model
 
