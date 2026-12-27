@@ -5,49 +5,56 @@ AI Research Assistant supports two storage modes:
 - `DATABASE_BACKEND=sqlite` (default): local-first development and tests.
 - `DATABASE_BACKEND=supabase`: tenant-scoped Supabase Postgres through PostgREST using the caller's verified Supabase access token.
 
-## Dedicated project
+## Dedicated project and migrations
 
-The hosted database is the dedicated AI Research Assistant Supabase project. The unrelated project in the same organization was not modified.
+The hosted database is the dedicated AI Research Assistant Supabase project. The unrelated project in the same organization is not used by this application.
 
-The following migrations are applied to the dedicated project:
+The migration sequence creates the seven research tables, indexes and RLS policies; adds supporting foreign-key indexes; installs dimension-specific vector search functions; configures private Storage and durable worker leases; and adds the collaboration invitation table. All seven research tables and the invitation table have RLS enabled. The invitation table has no grants for `anon` or `authenticated`; it is accessed only by the trusted server using its private service-role credential.
 
-- `20261227000100_research_workspace_pgvector.sql`: seven tenant-aware tables and RLS policies.
-- `20261227000200_research_foreign_key_indexes.sql`: foreign-key supporting indexes.
-- `20261227000300_research_vector_search.sql`: RLS-invoker pgvector search functions for 1536- and 768-dimension embeddings.
+## Collaboration model
 
-## Data model
-
-- `research_workspaces`: personal/shared workspace ownership.
-- `research_workspace_members`: per-user membership and role.
-- `research_documents`: document metadata, tenant-scoped content hash and ingestion status.
-- `research_document_chunks`: chunk text and vector embeddings.
-- `research_ingestion_jobs`: durable ingestion job state.
-- `research_runs`: research questions, synthesized answers and source metadata.
-- `research_audit_events`: workspace-scoped audit trail.
-
-All seven tables enable RLS. API requests use the user's verified JWT and publishable key; the repository does not use a service-role key. The first authenticated request creates a personal workspace and owner membership if the user has none. Workspace membership reads are self-only to avoid recursive RLS policy graphs. Invitation and role-management workflows are not exposed yet.
-
-## Embedding dimensions
-
-OpenAI `text-embedding-3-small` defaults to 1536 dimensions; Ollama `nomic-embed-text` commonly returns 768. The schema has separate nullable vector columns and HNSW cosine indexes for those two dimensions. The repository selects the matching column and dimension-specific SQL function.
-
-If you select a different embedding model or dimensions, add a migration and matching index/function rather than coercing vectors into the wrong dimension.
+- Owners can invite members or admins, change a member's role, remove members, and revoke pending invitations.
+- Admins can view members and pending invitations and invite members.
+- Members cannot administer workspace membership.
+- The workspace owner cannot demote or remove themselves.
+- Invitations are stored with normalized email, workspace, role, status and expiry. Acceptance requires a verified Supabase Auth email that exactly matches the invitation.
+- The normal research data API continues to use the caller's JWT and RLS. Only collaboration administration and the background worker use the service-role key, inside trusted server processes.
 
 ## Configure Supabase mode
 
-Set these in the server's private `.env` (never commit credentials):
+Set these in the private server environment (never commit credentials):
 
 ```dotenv
 APP_ENV=production
 DATABASE_BACKEND=supabase
 SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_or_legacy_service_role_key
+PUBLIC_APP_URL=https://your-application.example.com
 ```
 
-The dashboard signs users in with Supabase Auth. API routes validate the bearer token, then use that same JWT for every PostgREST request. RLS therefore remains active for workspace creation, document ingestion, listing, and retrieval. Do not place a service-role or database password in the browser or public environment variables.
+Add `PUBLIC_APP_URL` to Supabase Auth's allowed redirect URLs. The Auth invitation link redirects to the application with an invitation ID; the signed-in recipient must use the same verified email address to accept. Do not place the service-role key in browser code, public environment variables, or source control.
 
 To use local storage, keep `DATABASE_BACKEND=sqlite`; no Supabase credentials are needed for development mode.
 
-## Current limitations
+## Live tenant-isolation test
 
-This milestone wires document metadata, chunk ingestion, document listing, keyword retrieval and pgvector retrieval to Postgres. The SQLite path remains available. The Postgres path has unit tests with mocked PostgREST responses, but live multi-user RLS integration tests still require two real authenticated test users. File bytes are not yet stored in Supabase Storage; extracted text and chunks are stored in Postgres. Durable ingestion workers, invitation flows, audit event emission and research-run persistence remain future work.
+The normal CI suite uses mocked repository responses and does not prove live RLS isolation. The opt-in integration suite creates a uniquely named workspace using test user A, checks that user B cannot read it or insert a document into it, verifies user A can still read it, and deletes only the fixture workspace.
+
+Use a disposable Supabase test project and two pre-created, confirmed test accounts. Set the following variables in a local shell (do not commit them):
+
+```powershell
+$env:SUPABASE_URL = "https://YOUR_TEST_PROJECT.supabase.co"
+$env:SUPABASE_PUBLISHABLE_KEY = "sb_publishable_..."
+$env:SUPABASE_TEST_USER_A_ID = "..."
+$env:SUPABASE_TEST_USER_A_TOKEN = "..."
+$env:SUPABASE_TEST_USER_B_ID = "..."
+$env:SUPABASE_TEST_USER_B_TOKEN = "..."
+pytest -q -m integration tests/integration/test_supabase_workspace_rls.py
+```
+
+The live tests are skipped when credentials are absent. Do not use real user accounts or production data for this test.
+
+## Embedding dimensions
+
+OpenAI `text-embedding-3-small` defaults to 1536 dimensions; Ollama `nomic-embed-text` commonly returns 768. The schema has separate nullable vector columns and HNSW cosine indexes for those dimensions. The repository selects the matching column and dimension-specific SQL function.
