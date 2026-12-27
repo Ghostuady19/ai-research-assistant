@@ -103,8 +103,9 @@ The same server-only key also enables workspace collaboration routes in the API;
 never returned by `/client-config` or sent to the browser. Configure `PUBLIC_APP_URL`
 and add it to Supabase Auth's allowed redirect URLs so invitation links return to the
 application. Owners can invite admins or members, admins can invite members, and only
-owners can change roles or remove members. Invitation acceptance requires a verified
-email matching the invitation. Research runs,
+owners can change roles or remove members. New users receive Supabase Auth invitations;
+already-registered users receive a non-account-creating magic link. Acceptance requires
+a verified email matching the invitation. Research runs,
 source snapshots, and audit events are persisted and exposed through `/research/history`,
 `/ingestion/jobs`, and `/audit/events`. Keyword matching in Postgres
 is currently a lightweight application-side ranker; vector similarity uses
