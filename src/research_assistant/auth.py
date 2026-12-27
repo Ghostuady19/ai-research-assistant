@@ -13,6 +13,8 @@ class AuthContext:
     user_id: str
     access_token: str | None = None
     workspace_id: str | None = None
+    email: str | None = None
+    email_verified: bool = False
 
 
 def verify_supabase_access_token(token: str) -> dict:
@@ -57,10 +59,23 @@ def get_auth_context(
     authorization: str | None = Header(default=None),
     x_research_workspace_id: str | None = Header(default=None),
 ) -> AuthContext:
-    user_id = get_current_user(authorization)
-    token = None
-    if authorization and authorization.startswith("Bearer "):
-        token = authorization.removeprefix("Bearer ").strip()
-    if get_settings().database_backend.lower() == "supabase" and not token:
+    settings = get_settings()
+    configured = bool(settings.supabase_url and settings.supabase_publishable_key)
+    if not configured:
+        user_id = get_current_user(authorization)
+        if settings.database_backend.lower() == "supabase":
+            raise HTTPException(status_code=401, detail="Sign in to access your workspace")
+        return AuthContext(user_id=user_id, workspace_id=x_research_workspace_id)
+    if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Sign in to access your workspace")
-    return AuthContext(user_id=user_id, access_token=token, workspace_id=x_research_workspace_id)
+    token = authorization.removeprefix("Bearer ").strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Sign in to access your workspace")
+    user = verify_supabase_access_token(token)
+    return AuthContext(
+        user_id=user["id"],
+        access_token=token,
+        workspace_id=x_research_workspace_id,
+        email=user.get("email"),
+        email_verified=bool(user.get("email_confirmed_at")),
+    )

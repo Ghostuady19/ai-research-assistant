@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     supabase_url: str | None = None
     supabase_publishable_key: str | None = None
     supabase_service_role_key: str | None = None
+    public_app_url: str | None = None
     worker_id: str = "research-worker"
     worker_poll_seconds: float = 3.0
     worker_batch_size: int = 2
