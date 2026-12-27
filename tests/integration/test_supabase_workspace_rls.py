@@ -7,10 +7,10 @@ deletes only its own uniquely named workspace.
 import json
 import os
 import uuid
+from unittest import SkipTest
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
-from unittest import SkipTest
 
 
 BASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
