@@ -155,6 +155,12 @@ class IngestionWorker:
         chunks = chunk_text(text, settings.chunk_size, settings.chunk_overlap)
         rows = []
         for index, chunk in enumerate(chunks):
+            if index and index % 10 == 0:
+                self._request(
+                    "PATCH",
+                    "research_ingestion_jobs?id=eq." + job_id + "&locked_by=eq." + quote(self.worker_id),
+                    {"locked_at": datetime.now(UTC).isoformat()},
+                )
             row = {
                 "document_id": document_id,
                 "workspace_id": job["workspace_id"],
