@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import mimetypes
 from pathlib import Path
 
 from docx import Document
@@ -44,7 +45,8 @@ def extract_text(filename: str, raw: bytes) -> str:
 
 
 def ingest_text(
-    filename: str, text: str, user_id: str = "local", access_token: str | None = None
+    filename: str, text: str, user_id: str = "local", access_token: str | None = None,
+    raw_bytes: bytes | None = None, media_type: str | None = None,
 ) -> tuple[int | str, int]:
     if not text.strip():
         raise ValueError("Document is empty or contains no extractable text")
@@ -53,7 +55,10 @@ def ingest_text(
     if getattr(settings, "database_backend", "sqlite").lower() == "supabase":
         if not access_token:
             raise RuntimeError("A verified Supabase access token is required for Postgres storage")
-        return SupabaseRepository(access_token, user_id).ingest_document(Path(filename).name, text, chunks)
+        return SupabaseRepository(access_token, user_id).ingest_document(
+            Path(filename).name, text, chunks, raw_bytes,
+            media_type or mimetypes.guess_type(filename)[0] or "application/octet-stream",
+        )
     if getattr(settings, "database_backend", "sqlite").lower() != "sqlite":
         raise ValueError("DATABASE_BACKEND must be sqlite or supabase")
 
@@ -86,7 +91,10 @@ def ingest_text(
 def ingest_bytes(
     filename: str, raw: bytes, user_id: str = "local", access_token: str | None = None
 ) -> tuple[int | str, int]:
-    return ingest_text(filename, extract_text(filename, raw), user_id, access_token)
+    return ingest_text(
+        filename, extract_text(filename, raw), user_id, access_token, raw,
+        mimetypes.guess_type(filename)[0] or "application/octet-stream",
+    )
 
 
 def ingest_file(
