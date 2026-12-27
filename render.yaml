@@ -9,7 +9,7 @@ services:
     dockerContext: .
     dockerCommand: uvicorn research_assistant.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass
     envVars:
       - key: APP_ENV
         value: production
@@ -22,7 +22,10 @@ services:
       - key: SUPABASE_SECRET_KEY
         sync: false
       - key: PUBLIC_APP_URL
-        sync: false
+        fromService:
+          name: ai-research-assistant-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
       - key: GENERATION_PROVIDER
         value: none
       - key: EMBEDDING_PROVIDER
@@ -47,7 +50,7 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     dockerCommand: python -m research_assistant.worker
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass
     envVars:
       - key: APP_ENV
         value: production
