@@ -32,3 +32,9 @@ alter table public.research_workspace_invitations enable row level security;
 
 revoke all on public.research_workspace_invitations from anon, authenticated;
 grant all on public.research_workspace_invitations to service_role;
+
+-- Membership mutations are handled by the trusted API after checking the actor's role.
+-- Browser clients may read their own membership and create only the initial owner row.
+drop policy if exists "research_members_update_owner" on public.research_workspace_members;
+drop policy if exists "research_members_delete_owner" on public.research_workspace_members;
+revoke update, delete on public.research_workspace_members from authenticated;
