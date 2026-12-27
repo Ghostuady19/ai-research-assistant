@@ -7,6 +7,7 @@ from research_assistant.models import Source
 from research_assistant.retrieval import search_chunks
 from research_assistant.services import build_grounded_answer
 
+
 def plan_subquestions(question: str) -> list[str]:
     clean = question.strip().rstrip("?. ")
     return [

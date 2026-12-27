@@ -4,6 +4,7 @@ from pathlib import Path
 
 from research_assistant.config import get_settings
 
+
 @contextmanager
 def connection():
     path = get_settings().database_path

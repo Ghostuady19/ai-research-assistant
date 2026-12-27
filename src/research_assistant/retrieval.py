@@ -4,6 +4,7 @@ from research_assistant.database import connection, initialize_database
 from research_assistant.embeddings import cosine_similarity, embed_text
 from research_assistant.models import Source
 
+
 def search_chunks(query: str, top_k: int = 5, user_id: str = "local") -> list[Source]:
     terms = [term.replace('"', '""') for term in query.split() if term.strip()]
     if not terms:

@@ -6,6 +6,7 @@ from fastapi import Header, HTTPException
 
 from research_assistant.config import get_settings
 
+
 def verify_supabase_access_token(token: str) -> dict:
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_publishable_key:

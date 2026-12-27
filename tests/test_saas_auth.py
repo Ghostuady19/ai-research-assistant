@@ -5,6 +5,7 @@ from fastapi import HTTPException
 
 from research_assistant import auth, database, ingestion, retrieval
 
+
 def test_development_identity_is_local(monkeypatch):
     settings = SimpleNamespace(app_env="development", supabase_url=None, supabase_publishable_key=None)
     monkeypatch.setattr(auth, "get_settings", lambda: settings)
