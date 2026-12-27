@@ -1,6 +1,6 @@
 """Standalone Supabase ingestion worker.
 
-Run as a separately supervised process with a server-only service-role key:
+Run as a separately supervised process with a server-only Supabase secret key:
     python -m research_assistant.worker
 """
 
@@ -28,7 +28,7 @@ class IngestionWorker:
         settings = get_settings()
         if not settings.supabase_url or not (settings.supabase_secret_key or settings.supabase_service_role_key):
             raise RuntimeError(
-                "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for the worker"
+                "SUPABASE_URL and SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY) are required for the worker"
             )
         self.base_url = settings.supabase_url.rstrip("/")
         self.key = settings.supabase_secret_key or settings.supabase_service_role_key
