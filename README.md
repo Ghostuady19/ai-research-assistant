@@ -59,7 +59,9 @@ To retain local SQLite storage, use `DATABASE_BACKEND=sqlite` (the default). Loc
 development without Supabase uses the isolated `local` identity.
 
 See [the Postgres storage guide](docs/postgres-migration.md) for migrations,
-architecture, configuration and limitations.
+architecture, configuration and limitations. For a hosted deployment, review the
+[Render API + worker deployment runbook](docs/deployment-render.md) and
+[Render Blueprint](render.yaml); both paid services require explicit review before creation.
 
 ## API
 
