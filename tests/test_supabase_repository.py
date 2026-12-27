@@ -168,7 +168,7 @@ def test_selected_workspace_is_used_after_membership_check(monkeypatch):
         return [{"workspace_id": "workspace-456"}]
 
     monkeypatch.setattr(repository, "_request", fake_request)
-    assert repository.workspace_id() == "workspace-456"
+    assert repository.workspace_id() == "22222222-2222-4222-8222-222222222222"
     assert repository.workspace_id() == "workspace-456"
     assert len(calls) == 1
 
