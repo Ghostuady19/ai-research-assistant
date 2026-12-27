@@ -13,7 +13,7 @@ A local-first research workspace with hybrid retrieval-augmented generation (RAG
 - OpenAI cloud models or local Ollama chat and embedding models. Evidence-only mode works without either.
 - Grounded answers with evidence citations and prompt-injection resistance for retrieved document text.
 - Research workflow with a structured plan, local knowledge-base search and optional Tavily web-search leads.
-- Web dashboard for uploads, questions, research, document inventory and explicit workspace selection.
+- Web dashboard for uploads, questions, research, document inventory, workspace selection and collaboration.
 - FastAPI/OpenAPI, Supabase Auth, durable background ingestion worker, research history, Docker and GitHub Actions CI.
 
 ## Quick start (Python 3.11+ / Windows PowerShell)
@@ -52,10 +52,7 @@ To enable tenant-scoped Postgres storage, set the following in the server's priv
     SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
     SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 
-The application uses the caller's JWT for PostgREST requests; it does not use a
-service-role key. The first authenticated request creates a personal workspace and
-owner membership when needed. RLS policies protect workspace data. Never expose a
-service-role key or database password to the browser, and never commit credentials.
+The normal data repository uses the caller's JWT for PostgREST requests so RLS remains authoritative. The optional collaboration API uses `SUPABASE_SERVICE_ROLE_KEY` only inside the trusted server to send Supabase Auth invitations and manage membership after checking the caller's workspace role. Configure `PUBLIC_APP_URL` to a URL in Supabase Auth's allowed redirect URL list. The first authenticated request creates a personal workspace and owner membership when needed. Never expose the service-role key or database password to the browser, and never commit credentials.
 
 To retain local SQLite storage, use `DATABASE_BACKEND=sqlite` (the default). Local
 development without Supabase uses the isolated `local` identity.
@@ -71,7 +68,12 @@ architecture, configuration and limitations.
 - POST /ingest/folder — index supported files in inbox
 - POST /ask — hybrid retrieval and grounded answer
 - POST /research — research plan, knowledge-base search and optional web leads
-- GET /workspaces — authenticated workspace memberships and roles  
+- GET /workspaces — authenticated workspace memberships and roles
+- GET /workspaces/{workspace_id}/members — owner/admin member inventory
+- GET/POST /workspaces/{workspace_id}/invitations — list pending invitations / invite by email
+- DELETE /workspaces/{workspace_id}/invitations/{invitation_id} — revoke a pending invitation
+- POST /workspaces/invitations/{invitation_id}/accept — accept a verified-email invitation
+- PATCH/DELETE /workspaces/{workspace_id}/members/{member_id} — owner-only role change or removal
 - All hosted workspace endpoints accept `X-Research-Workspace-ID`; the API verifies the caller's membership under RLS before accessing that workspace.  
 - GET /documents — indexed document inventory
 - GET /research/history — saved research runs and source snapshots
@@ -96,14 +98,19 @@ The API enqueues uploads and returns a job-backed queued status. Run a separate 
 process with `python -m research_assistant.worker` (also works as the container command); it claims jobs atomically using
 short-lived leases, downloads source files, extracts text, creates OpenAI/Ollama vectors,
 and records completion or exponential-backoff retries. The worker requires
-`SUPABASE_SERVICE_ROLE_KEY`, which must exist only in the worker's private environment.
-The API and browser continue to use the publishable key and caller JWT. Research runs,
+`SUPABASE_SERVICE_ROLE_KEY`, which must exist only in a private server environment.
+The same server-only key also enables workspace collaboration routes in the API; it is
+never returned by `/client-config` or sent to the browser. Configure `PUBLIC_APP_URL`
+and add it to Supabase Auth's allowed redirect URLs so invitation links return to the
+application. Owners can invite admins or members, admins can invite members, and only
+owners can change roles or remove members. Invitation acceptance requires a verified
+email matching the invitation. Research runs,
 source snapshots, and audit events are persisted and exposed through `/research/history`,
 `/ingestion/jobs`, and `/audit/events`. Keyword matching in Postgres
 is currently a lightweight application-side ranker; vector similarity uses
 dimension-specific pgvector functions under caller RLS. The two-user RLS test suite is opt-in and requires two pre-existing test-user JWTs;
 it is not a substitute for running that live test in a controlled environment.
-Invitations/role management, live two-user RLS verification, OCR,
+Live two-user RLS verification must still be run with two isolated test accounts; OCR,
 streaming, and autonomous multi-tool agents remain future work. Deploy the API and worker
 as separate supervised processes and provide the worker's service-role secret only to
 the worker runtime.
