@@ -10,8 +10,7 @@ import uuid
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
-
-import pytest
+from unittest import SkipTest
 
 
 BASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
@@ -20,9 +19,6 @@ USER_A_ID = os.getenv("SUPABASE_TEST_USER_A_ID", "")
 USER_A_TOKEN = os.getenv("SUPABASE_TEST_USER_A_TOKEN", "")
 USER_B_ID = os.getenv("SUPABASE_TEST_USER_B_ID", "")
 USER_B_TOKEN = os.getenv("SUPABASE_TEST_USER_B_TOKEN", "")
-
-pytestmark = pytest.mark.integration
-
 
 def rest_request(token, method, path, payload=None):
     body = None if payload is None else json.dumps(payload).encode("utf-8")
@@ -50,9 +46,9 @@ def rest_request(token, method, path, payload=None):
 def isolated_workspace():
     required = (BASE_URL, API_KEY, USER_A_ID, USER_A_TOKEN, USER_B_ID, USER_B_TOKEN)
     if not all(required):
-        pytest.skip("Set both Supabase test-user IDs/tokens and project URL/key to run live RLS tests")
+        raise SkipTest("Set both Supabase test-user IDs/tokens and project URL/key to run live RLS tests")
     if USER_A_ID == USER_B_ID or USER_A_TOKEN == USER_B_TOKEN:
-        pytest.fail("The two RLS test accounts must be distinct")
+        raise AssertionError("The two RLS test accounts must be distinct")
 
     name = f"RLS integration {uuid.uuid4()}"
     status, rows = rest_request(
