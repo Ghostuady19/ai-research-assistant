@@ -207,8 +207,8 @@ class SupabaseRepository:
                     "p_match_count": max(top_k * 5, 20),
                 },
             )
-            lexical_keys = {(entry[1]["document_id"], entry[1]["chunk_index"]) for entry in lexical}
-        for rank, item in enumerate(semantic, 1):
+            lexical_keys = {(item["document_id"], item["chunk_index"]) for _, item in lexical}
+            for rank, item in enumerate(semantic, 1):
                 key = (item["document_id"], item["chunk_index"])
                 if key not in scores:
                     scores[key] = {"item": item, "score": 0.0, "method": "semantic"}
