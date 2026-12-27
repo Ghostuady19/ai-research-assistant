@@ -41,10 +41,8 @@ def build_grounded_answer(question: str, sources: list[Source]) -> tuple[str, st
                     },
                 ],
             )
-            return (
-                response.choices[0].message.content or _evidence_answer(sources),
-                "openai",
-            )
+            answer = response.choices[0].message.content
+            return answer or _evidence_answer(sources), "openai"
         except Exception:
             return _evidence_answer(sources), "retrieval-fallback"
     return _evidence_answer(sources), "retrieval-only"
