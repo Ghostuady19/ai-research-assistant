@@ -1,7 +1,9 @@
 import json
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+
 from fastapi import Header, HTTPException
+
 from research_assistant.config import get_settings
 
 def verify_supabase_access_token(token: str) -> dict:
