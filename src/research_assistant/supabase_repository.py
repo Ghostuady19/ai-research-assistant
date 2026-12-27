@@ -131,17 +131,17 @@ class SupabaseRepository:
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
         query = urlencode(
             {
-                "select": "id",
+                "select": "id,status",
                 "workspace_id": f"eq.{workspace_id}",
                 "content_hash": f"eq.{digest}",
                 "limit": "1",
             }
         )
         existing = self._request("GET", f"research_documents?{query}")
-        if existing:
+        if existing and existing[0].get("status") != "failed":
             return existing[0]["id"], 0
 
-        document_id = str(uuid.uuid4())
+        document_id = existing[0]["id"] if existing else str(uuid.uuid4())
         object_path = f"{workspace_id}/{document_id}/{quote(filename, safe='')}"
         raw_bytes = raw_bytes if raw_bytes is not None else text.encode("utf-8")
         media_type = media_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
@@ -160,21 +160,22 @@ class SupabaseRepository:
                 "POST", f"object/research-documents/{object_path}", raw_bytes, media_type
             )
             uploaded = True
-            self._request(
-                "POST", "research_documents",
-                {
-                    "id": document_id,
-                    "workspace_id": workspace_id,
-                    "created_by": self.user_id,
-                    "filename": filename,
-                    "content_hash": digest,
-                    "media_type": media_type,
-                    "byte_size": len(raw_bytes),
-                    "storage_bucket": "research-documents",
-                    "storage_path": object_path,
-                    "status": "processing",
-                },
-            )
+            document_payload = {
+                "id": document_id,
+                "workspace_id": workspace_id,
+                "created_by": self.user_id,
+                "filename": filename,
+                "content_hash": digest,
+                "media_type": media_type,
+                "byte_size": len(raw_bytes),
+                "storage_bucket": "research-documents",
+                "storage_path": object_path,
+                "status": "processing",
+            }
+            if existing:
+                self._request("PATCH", f"research_documents?id=eq.{document_id}", document_payload)
+            else:
+                self._request("POST", "research_documents", document_payload)
             rows = []
             settings = get_settings()
             for index, chunk in enumerate(chunks):
