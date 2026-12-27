@@ -1,3 +1,4 @@
+# ruff: noqa: I001
 """Opt-in live RLS test using two pre-created Supabase test accounts.
 
 Set SUPABASE_TEST_USER_A_ID/TOKEN and SUPABASE_TEST_USER_B_ID/TOKEN to two
@@ -7,11 +8,11 @@ deletes only its own uniquely named workspace.
 import json
 import os
 import uuid
-from unittest import SkipTest
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+import pytest
 
 BASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 API_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
@@ -19,6 +20,9 @@ USER_A_ID = os.getenv("SUPABASE_TEST_USER_A_ID", "")
 USER_A_TOKEN = os.getenv("SUPABASE_TEST_USER_A_TOKEN", "")
 USER_B_ID = os.getenv("SUPABASE_TEST_USER_B_ID", "")
 USER_B_TOKEN = os.getenv("SUPABASE_TEST_USER_B_TOKEN", "")
+
+pytestmark = pytest.mark.integration
+
 
 def rest_request(token, method, path, payload=None):
     body = None if payload is None else json.dumps(payload).encode("utf-8")
@@ -46,9 +50,9 @@ def rest_request(token, method, path, payload=None):
 def isolated_workspace():
     required = (BASE_URL, API_KEY, USER_A_ID, USER_A_TOKEN, USER_B_ID, USER_B_TOKEN)
     if not all(required):
-        raise SkipTest("Set both Supabase test-user IDs/tokens and project URL/key to run live RLS tests")
+        pytest.skip("Set both Supabase test-user IDs/tokens and project URL/key to run live RLS tests")
     if USER_A_ID == USER_B_ID or USER_A_TOKEN == USER_B_TOKEN:
-        raise AssertionError("The two RLS test accounts must be distinct")
+        pytest.fail("The two RLS test accounts must be distinct")
 
     name = f"RLS integration {uuid.uuid4()}"
     status, rows = rest_request(
