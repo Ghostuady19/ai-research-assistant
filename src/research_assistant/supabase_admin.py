@@ -1,6 +1,6 @@
 """Server-only collaboration operations for Supabase workspaces.
 
-This module requires the service-role key and must never be imported by browser code.
+This module requires a server-only Supabase secret key and must never be imported by browser code.
 Every operation first checks the caller's workspace membership and role.
 """
 import json
@@ -17,7 +17,7 @@ class SupabaseAdminRepository:
         settings = get_settings()
         if not settings.supabase_url or not (settings.supabase_secret_key or settings.supabase_service_role_key):
             raise RuntimeError(
-                "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for workspace administration"
+                "SUPABASE_URL and SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY) are required for workspace administration"
             )
         self.base_url = settings.supabase_url.rstrip("/")
         self.key = settings.supabase_secret_key or settings.supabase_service_role_key
