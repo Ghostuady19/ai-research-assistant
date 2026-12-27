@@ -51,6 +51,7 @@ To enable tenant-scoped Postgres storage, set the following in the server's priv
     DATABASE_BACKEND=supabase
     SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
     SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+    SUPABASE_SECRET_KEY=sb_secret_...  # server-only; preferred for API admin and worker
 
 The normal data repository uses the caller's JWT for PostgREST requests so RLS remains authoritative. The optional collaboration API uses `SUPABASE_SECRET_KEY` (preferred) or the legacy `SUPABASE_SERVICE_ROLE_KEY` only inside the trusted server to send Supabase Auth invitations and manage membership after checking the caller's workspace role. Configure `PUBLIC_APP_URL` to a URL in Supabase Auth's allowed redirect URL list. The first authenticated request creates a personal workspace and owner membership when needed. Never expose the service-role key or database password to the browser, and never commit credentials.
 
