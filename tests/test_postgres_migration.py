@@ -35,7 +35,7 @@ def test_vectors_support_both_default_embedding_dimensions():
 def test_tenant_scoped_document_deduplication_and_chunk_integrity():
     sql = MIGRATION.read_text(encoding="utf-8").lower()
     assert "unique (workspace_id, content_hash)" in sql
-    assert "unique (document_id, workspace_id)" in sql
+    assert "unique (id, workspace_id)" in sql
     assert "foreign key (document_id, workspace_id)" in sql
 
 
