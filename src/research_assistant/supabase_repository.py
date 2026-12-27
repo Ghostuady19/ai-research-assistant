@@ -152,6 +152,12 @@ class SupabaseRepository:
         job_id = jobs[0]["id"]
         uploaded = False
         try:
+            if existing:
+                self._request(
+                    "DELETE",
+                    f"research_document_chunks?document_id=eq.{document_id}&workspace_id=eq.{workspace_id}",
+                )
+                self._delete_storage_object(object_path)
             self._request(
                 "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
                 {"status": "processing", "attempts": 1, "started_at": datetime.now(timezone.utc).isoformat()},
@@ -218,7 +224,7 @@ class SupabaseRepository:
             try:
                 self._request(
                     "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
-                    {"document_id": document_id, "status": "failed", "error_message": str(exc)[:1000], "finished_at": "now()"},
+                    {"document_id": document_id, "status": "failed", "error_message": str(exc)[:1000], "finished_at": datetime.now(timezone.utc).isoformat()},
                 )
                 self._request(
                     "PATCH", f"research_documents?id=eq.{document_id}", {"status": "failed"}
