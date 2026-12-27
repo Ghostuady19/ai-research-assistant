@@ -21,7 +21,7 @@ def test_every_research_table_has_row_level_security():
     ]
     for table in tables:
         assert f"alter table public.{table} enable row level security" in sql
-        assert f"create policy " in sql
+        assert f"on public.{table} for " in sql
 
 
 def test_vectors_support_both_default_embedding_dimensions():
