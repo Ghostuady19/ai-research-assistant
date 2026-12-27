@@ -21,7 +21,7 @@ Required API environment values:
 | `SUPABASE_URL` | URL of the dedicated AI Research Assistant Supabase project |
 | `SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key |
 | `SUPABASE_SECRET_KEY` | Modern server-only `sb_secret_...` key |
-| `PUBLIC_APP_URL` | The final HTTPS URL assigned to the API service |
+| `PUBLIC_APP_URL` | Automatically mapped from Render's `RENDER_EXTERNAL_URL` for the API service |
 | `DATABASE_BACKEND` | `supabase` (set in Blueprint) |
 | `APP_ENV` | `production` (set in Blueprint) |
 
@@ -39,10 +39,9 @@ The API's secret key enables the trusted collaboration endpoints. The worker use
 
 After Render assigns the API's HTTPS URL:
 
-1. Set `PUBLIC_APP_URL` on the API service to that exact URL.
+1. Confirm `PUBLIC_APP_URL` matches the API service's assigned HTTPS URL (the Blueprint maps Render's built-in `RENDER_EXTERNAL_URL` automatically).
 2. In Supabase Auth URL configuration, add the URL and the required wildcard redirect path (for example, `https://your-api-host.example/**`) to the allowed redirect URLs.
 3. Configure a production SMTP provider in Supabase Auth and verify email delivery before inviting real users.
-4. Redeploy the API after changing environment variables.
 
 ## Model provider configuration
 
