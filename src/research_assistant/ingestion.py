@@ -50,7 +50,7 @@ def ingest_text(
         raise ValueError("Document is empty or contains no extractable text")
     settings = get_settings()
     chunks = chunk_text(text, settings.chunk_size, settings.chunk_overlap)
-    if settings.database_backend.lower() == "supabase":
+    if getattr(settings, "database_backend", "sqlite").lower() == "supabase":
         if not access_token:
             raise RuntimeError("A verified Supabase access token is required for Postgres storage")
         return SupabaseRepository(access_token, user_id).ingest_document(Path(filename).name, text, chunks)
