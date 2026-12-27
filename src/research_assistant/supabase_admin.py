@@ -155,12 +155,24 @@ class SupabaseAdminRepository:
             },
         )[0]
         redirect_to = f"{self.public_app_url}/?invitation={invitation['id']}"
+        delivery = "invite"
         try:
-            self._auth_admin_request(
-                "POST",
-                "invite?" + urlencode({"redirect_to": redirect_to}),
-                {"email": email},
-            )
+            try:
+                self._auth_admin_request(
+                    "POST",
+                    "invite?" + urlencode({"redirect_to": redirect_to}),
+                    {"email": email},
+                )
+            except ValueError as exc:
+                message = str(exc).lower()
+                if "already registered" not in message and "already exists" not in message:
+                    raise
+                self._auth_admin_request(
+                    "POST",
+                    "otp?" + urlencode({"redirect_to": redirect_to}),
+                    {"email": email, "create_user": False},
+                )
+                delivery = "existing_user_magic_link"
         except Exception:
             self._request(
                 "DELETE",
@@ -169,8 +181,9 @@ class SupabaseAdminRepository:
             raise
         self._audit(
             actor_id, workspace_id, "workspace.invitation_sent", invitation["id"],
-            {"email": email, "role": role},
+            {"email": email, "role": role, "delivery": delivery},
         )
+        invitation["delivery"] = delivery
         return invitation
 
     def accept_invitation(self, invitation_id: str, user_id: str, email: str, email_verified: bool) -> dict:
