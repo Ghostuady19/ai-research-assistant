@@ -6,7 +6,7 @@ from research_assistant import database, ingestion, retrieval
 def test_ingest_deduplicate_and_retrieve(tmp_path, monkeypatch):
     settings = SimpleNamespace(
         database_path=tmp_path / "test.db",
-        chunk_size=80,
+        chunk_size=200,
         chunk_overlap=10,
     )
     monkeypatch.setattr(database, "get_settings", lambda: settings)
