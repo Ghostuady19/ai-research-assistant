@@ -63,14 +63,14 @@ def isolated_workspace():
     )
     assert status in {200, 201}, f"Could not create isolated test workspace: {rows}"
     workspace_id = rows[0]["id"]
-    status, rows = rest_request(
-        USER_A_TOKEN,
-        "POST",
-        "research_workspace_members",
-        {"workspace_id": workspace_id, "user_id": USER_A_ID, "role": "owner"},
-    )
-    assert status in {200, 201}, f"Could not create owner membership: {rows}"
     try:
+        status, rows = rest_request(
+            USER_A_TOKEN,
+            "POST",
+            "research_workspace_members",
+            {"workspace_id": workspace_id, "user_id": USER_A_ID, "role": "owner"},
+        )
+        assert status in {200, 201}, f"Could not create owner membership: {rows}"
         yield workspace_id
     finally:
         rest_request(USER_A_TOKEN, "DELETE", f"research_workspaces?id=eq.{workspace_id}")
