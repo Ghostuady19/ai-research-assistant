@@ -71,7 +71,9 @@ architecture, configuration and limitations.
 - POST /ingest/folder — index supported files in inbox
 - POST /ask — hybrid retrieval and grounded answer
 - POST /research — research plan, knowledge-base search and optional web leads
-- GET /workspaces — authenticated workspace memberships and roles\n- All hosted workspace endpoints accept `X-Research-Workspace-ID`; the API verifies the caller's membership under RLS before accessing that workspace.\n- GET /documents — indexed document inventory
+- GET /workspaces — authenticated workspace memberships and roles  
+- All hosted workspace endpoints accept `X-Research-Workspace-ID`; the API verifies the caller's membership under RLS before accessing that workspace.  
+- GET /documents — indexed document inventory
 - GET /research/history — saved research runs and source snapshots
 - GET /ingestion/jobs — workspace-scoped job status and retry information
 - GET /audit/events — workspace-scoped activity history
