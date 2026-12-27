@@ -59,7 +59,6 @@ def ingest_text(
             Path(filename).name,
             payload,
             media_type or mimetypes.guess_type(filename)[0] or "application/octet-stream",
-            workspace_id,
         )
     if backend != "sqlite":
         raise ValueError("DATABASE_BACKEND must be sqlite or supabase")
@@ -101,11 +100,10 @@ def ingest_bytes(
     if getattr(settings, "database_backend", "sqlite").lower() == "supabase":
         if not access_token:
             raise RuntimeError("A verified Supabase access token is required for Postgres storage")
-        return SupabaseRepository(access_token, user_id).enqueue_document(
+        return SupabaseRepository(access_token, user_id, workspace_id).enqueue_document(
             Path(filename).name,
             raw,
             mimetypes.guess_type(filename)[0] or "application/octet-stream",
-            workspace_id,
         )
     return ingest_text(
         filename,
