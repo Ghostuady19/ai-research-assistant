@@ -135,3 +135,39 @@ def test_research_run_persists_sources_and_emits_audit_event(monkeypatch):
     assert calls[0][2]["sources"] == [{"document_id": "doc-1"}]
     assert calls[1][1] == "research_audit_events"
     assert calls[1][2]["event_type"] == "research.completed"
+
+
+def test_selected_workspace_requires_verified_membership(monkeypatch):
+    monkeypatch.setattr(supabase_repository, "get_settings", settings)
+    repository = SupabaseRepository("user-jwt", "user-123", "workspace-other")
+    calls = []
+
+    def fake_request(method, path, payload=None):
+        calls.append((method, path, payload))
+        return []
+
+    monkeypatch.setattr(repository, "_request", fake_request)
+    try:
+        repository.workspace_id()
+    except PermissionError as exc:
+        assert "not a member" in str(exc)
+    else:
+        raise AssertionError("A non-member must not select another workspace")
+    assert len(calls) == 1
+    assert "workspace_id=eq.workspace-other" in calls[0][1]
+    assert "user_id=eq.user-123" in calls[0][1]
+
+
+def test_selected_workspace_is_used_after_membership_check(monkeypatch):
+    monkeypatch.setattr(supabase_repository, "get_settings", settings)
+    repository = SupabaseRepository("user-jwt", "user-123", "workspace-456")
+    calls = []
+
+    def fake_request(method, path, payload=None):
+        calls.append((method, path, payload))
+        return [{"workspace_id": "workspace-456"}]
+
+    monkeypatch.setattr(repository, "_request", fake_request)
+    assert repository.workspace_id() == "workspace-456"
+    assert repository.workspace_id() == "workspace-456"
+    assert len(calls) == 1
