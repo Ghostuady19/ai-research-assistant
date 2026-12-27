@@ -1,4 +1,5 @@
 import json
+
 from research_assistant.database import connection, initialize_database
 from research_assistant.embeddings import cosine_similarity, embed_text
 from research_assistant.models import Source
