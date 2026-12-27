@@ -101,7 +101,7 @@ and records completion or exponential-backoff retries. The worker requires
 `SUPABASE_SERVICE_ROLE_KEY`, which must exist only in a private server environment.
 The same server-only key also enables workspace collaboration routes in the API; it is
 never returned by `/client-config` or sent to the browser. Configure `PUBLIC_APP_URL`
-and add it to Supabase Auth's allowed redirect URLs so invitation links return to the
+and add a matching wildcard such as `https://your-application.example.com/**` to Supabase Auth's allowed redirect URLs so invitation links return to the
 application. Owners can invite admins or members, admins can invite members, and only
 owners can change roles or remove members. New users receive Supabase Auth invitations;
 already-registered users receive a non-account-creating magic link. Acceptance requires
