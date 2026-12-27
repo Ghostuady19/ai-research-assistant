@@ -41,3 +41,4 @@ class ResearchResponse(BaseModel):
     synthesis: str
     sources: list[Source]
     web_sources: list[dict[str, str]] = []
+    run_id: str | None = None
