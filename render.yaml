@@ -1,0 +1,77 @@
+# Render Blueprint: deploy the API and durable worker as separate services.
+# Secret values are intentionally configured in Render, never committed here.
+services:
+  - type: web
+    name: ai-research-assistant-api
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: uvicorn research_assistant.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_BACKEND
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: PUBLIC_APP_URL
+        sync: false
+      - key: GENERATION_PROVIDER
+        value: none
+      - key: EMBEDDING_PROVIDER
+        value: none
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OLLAMA_BASE_URL
+        sync: false
+      - key: OLLAMA_CHAT_MODEL
+        value: llama3.2
+      - key: OLLAMA_EMBEDDING_MODEL
+        value: nomic-embed-text
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: MAX_UPLOAD_MB
+        value: "15"
+
+  - type: worker
+    name: ai-research-assistant-worker
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: python -m research_assistant.worker
+    autoDeployTrigger: commit
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_BACKEND
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: GENERATION_PROVIDER
+        value: none
+      - key: EMBEDDING_PROVIDER
+        value: none
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OLLAMA_BASE_URL
+        sync: false
+      - key: OLLAMA_CHAT_MODEL
+        value: llama3.2
+      - key: OLLAMA_EMBEDDING_MODEL
+        value: nomic-embed-text
+      - key: WORKER_POLL_SECONDS
+        value: "3"
+      - key: WORKER_BATCH_SIZE
+        value: "2"
+      - key: WORKER_LEASE_SECONDS
+        value: "300"
