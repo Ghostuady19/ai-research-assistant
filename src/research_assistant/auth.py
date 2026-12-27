@@ -77,5 +77,5 @@ def get_auth_context(
         access_token=token,
         workspace_id=x_research_workspace_id,
         email=user.get("email"),
-        email_verified=bool(user.get("email_confirmed_at") or user.get("confirmed_at")),
+        email_verified=bool(user.get("email_confirmed_at")),
     )
