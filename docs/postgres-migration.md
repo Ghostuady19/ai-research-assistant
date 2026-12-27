@@ -50,7 +50,7 @@ $env:SUPABASE_TEST_USER_A_ID = "..."
 $env:SUPABASE_TEST_USER_A_TOKEN = "..."
 $env:SUPABASE_TEST_USER_B_ID = "..."
 $env:SUPABASE_TEST_USER_B_TOKEN = "..."
-pytest -q tests/integration/test_supabase_workspace_rls.py
+pytest -q -m integration tests/integration/test_supabase_workspace_rls.py
 ```
 
 The live tests are skipped when credentials are absent. Do not use real user accounts or production data for this test.
