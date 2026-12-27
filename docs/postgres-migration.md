@@ -17,7 +17,7 @@ The migration sequence creates the seven research tables, indexes and RLS polici
 - Admins can view members and pending invitations and invite members.
 - Members cannot administer workspace membership.
 - The workspace owner cannot demote or remove themselves.
-- Invitations are stored with normalized email, workspace, role, status and expiry. Acceptance requires a verified Supabase Auth email that exactly matches the invitation.
+- Invitations are stored with normalized email, workspace, role, status and expiry (one hour by default, matching Supabase Auth's default email-link lifetime). Expired pending invitations are retired before a replacement is created. Acceptance requires a verified Supabase Auth email that exactly matches the invitation.
 - The normal research data API continues to use the caller's JWT and RLS. Only collaboration administration and the background worker use the service-role key, inside trusted server processes.
 
 ## Configure Supabase mode
