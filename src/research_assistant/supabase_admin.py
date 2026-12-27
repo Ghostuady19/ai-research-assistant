@@ -98,6 +98,20 @@ class SupabaseAdminRepository:
             raise PermissionError("Only the workspace owner can change member roles or remove members")
         return membership
 
+    def _audit(self, actor_id: str, workspace_id: str, event_type: str, resource_id: str, details: dict) -> None:
+        self._request(
+            "POST",
+            "research_audit_events",
+            {
+                "workspace_id": workspace_id,
+                "actor_id": actor_id,
+                "event_type": event_type,
+                "resource_type": "workspace",
+                "resource_id": resource_id,
+                "details": details,
+            },
+        )
+
     def list_members(self, actor_id: str, workspace_id: str) -> list[dict]:
         self._require_manager(actor_id, workspace_id)
         query = urlencode({
@@ -153,6 +167,10 @@ class SupabaseAdminRepository:
                 f"research_workspace_invitations?id=eq.{invitation['id']}",
             )
             raise
+        self._audit(
+            actor_id, workspace_id, "workspace.invitation_sent", invitation["id"],
+            {"email": email, "role": role},
+        )
         return invitation
 
     def accept_invitation(self, invitation_id: str, user_id: str, email: str, email_verified: bool) -> dict:
@@ -211,6 +229,10 @@ class SupabaseAdminRepository:
                 {"status": "pending", "accepted_by": None, "accepted_at": None},
             )
             raise
+        self._audit(
+            user_id, invitation["workspace_id"], "workspace.invitation_accepted", invitation_id,
+            {"role": invitation["role"]},
+        )
         return {"workspace_id": invitation["workspace_id"], "role": invitation["role"]}
 
     def revoke_invitation(self, actor_id: str, workspace_id: str, invitation_id: str) -> bool:
@@ -225,6 +247,8 @@ class SupabaseAdminRepository:
             }),
             {"status": "revoked"},
         )
+        if rows:
+            self._audit(actor_id, workspace_id, "workspace.invitation_revoked", invitation_id, {})
         return bool(rows)
 
     def set_member_role(self, actor_id: str, workspace_id: str, member_id: str, role: str) -> bool:
@@ -245,6 +269,7 @@ class SupabaseAdminRepository:
         )
         if not rows:
             raise ValueError("Member not found or the target is the workspace owner")
+        self._audit(actor_id, workspace_id, "workspace.member_role_changed", member_id, {"role": role})
         return True
 
     def remove_member(self, actor_id: str, workspace_id: str, member_id: str) -> bool:
@@ -262,4 +287,5 @@ class SupabaseAdminRepository:
         )
         if not rows:
             raise ValueError("Member not found or the target is the workspace owner")
+        self._audit(actor_id, workspace_id, "workspace.member_removed", member_id, {})
         return True
