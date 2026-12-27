@@ -8,7 +8,7 @@ class AskRequest(BaseModel):
 
 
 class Source(BaseModel):
-    document_id: int
+    document_id: int | str
     filename: str
     chunk_index: int
     text: str
@@ -25,7 +25,7 @@ class AskResponse(BaseModel):
 class IngestResponse(BaseModel):
     filename: str
     chunks_created: int
-    document_id: int
+    document_id: int | str
 
 
 class ResearchRequest(BaseModel):
