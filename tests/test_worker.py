@@ -45,8 +45,11 @@ def test_worker_processes_queued_document_and_completes_job(monkeypatch):
                for _, path, payload in calls if payload)
     assert any(path == "research_ingestion_jobs?id=eq.job-1" and payload["status"] == "completed"
                for _, path, payload in calls if payload)
-    assert any(payload and payload.get("event_type") == "document.ingestion_completed"
-               for _, path, payload in calls)
+    assert any(
+        path == "research_audit_events" and payload.get("event_type") == "document.ingestion_completed"
+        for _, path, payload in calls
+        if payload
+    )
 
 
 def test_worker_failure_schedules_bounded_retry(monkeypatch):
