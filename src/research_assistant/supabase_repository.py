@@ -1,7 +1,9 @@
 import hashlib
 import json
+import mimetypes
+import uuid
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from research_assistant.config import get_settings
@@ -49,6 +51,47 @@ class SupabaseRepository:
         except (URLError, TimeoutError, json.JSONDecodeError) as exc:
             raise RuntimeError("Supabase database is temporarily unavailable") from exc
 
+    def _storage_request(self, method: str, path: str, raw: bytes | None = None, media_type: str = "application/octet-stream") -> object:
+        url = f"{self.base_url}/storage/v1/{path}"
+        request = Request(
+            url,
+            data=raw,
+            method=method,
+            headers={
+                "apikey": self.api_key,
+                "Authorization": f"Bearer {self.access_token}",
+                "Content-Type": media_type,
+                "x-upsert": "false",
+            },
+        )
+        try:
+            with urlopen(request, timeout=60) as response:
+                raw_response = response.read()
+                return json.loads(raw_response.decode("utf-8")) if raw_response else None
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:500]
+            raise RuntimeError(f"Supabase Storage request failed ({exc.code}): {detail}") from exc
+        except (URLError, TimeoutError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Supabase Storage is temporarily unavailable") from exc
+
+    def _delete_storage_object(self, object_path: str) -> None:
+        payload = json.dumps({"prefixes": [object_path]}).encode("utf-8")
+        request = Request(
+            f"{self.base_url}/storage/v1/object/research-documents",
+            data=payload,
+            method="DELETE",
+            headers={
+                "apikey": self.api_key,
+                "Authorization": f"Bearer {self.access_token}",
+                "Content-Type": "application/json",
+            },
+        )
+        try:
+            with urlopen(request, timeout=30):
+                return
+        except (HTTPError, URLError, TimeoutError):
+            return
+
     def workspace_id(self) -> str:
         if self._workspace_id:
             return self._workspace_id
@@ -79,7 +122,10 @@ class SupabaseRepository:
     def _vector_literal(vector: list[float]) -> str:
         return "[" + ",".join(format(value, ".9g") for value in vector) + "]"
 
-    def ingest_document(self, filename: str, text: str, chunks: list[str]) -> tuple[str, int]:
+    def ingest_document(
+        self, filename: str, text: str, chunks: list[str], raw_bytes: bytes | None = None,
+        media_type: str | None = None,
+    ) -> tuple[str, int]:
         workspace_id = self.workspace_id()
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
         query = urlencode(
@@ -94,57 +140,99 @@ class SupabaseRepository:
         if existing:
             return existing[0]["id"], 0
 
-        documents = self._request(
-            "POST",
-            "research_documents?select=id",
-            {"workspace_id": workspace_id, "filename": filename, "content_hash": digest},
+        document_id = str(uuid.uuid4())
+        object_path = f"{workspace_id}/{document_id}/{quote(filename, safe='')}"
+        raw_bytes = raw_bytes if raw_bytes is not None else text.encode("utf-8")
+        media_type = media_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        jobs = self._request(
+            "POST", "research_ingestion_jobs?select=id",
+            {"workspace_id": workspace_id, "created_by": self.user_id, "status": "queued"},
         )
-        document_id = documents[0]["id"]
-        rows = []
-        settings = get_settings()
-        for index, chunk in enumerate(chunks):
-            row = {
-                "document_id": document_id,
-                "workspace_id": workspace_id,
-                "chunk_index": index,
-                "content": chunk,
-                "embedding_provider": settings.embedding_provider,
-                "embedding_model": (
-                    settings.openai_embedding_model
-                    if settings.embedding_provider == "openai"
-                    else settings.ollama_embedding_model
-                    if settings.embedding_provider == "ollama"
-                    else None
-                ),
-            }
-            try:
-                vector = embed_text(chunk)
-            except (RuntimeError, ValueError):
-                vector = None
-            if vector:
-                if len(vector) == 1536:
-                    row["embedding_1536"] = self._vector_literal(vector)
-                elif len(vector) == 768:
-                    row["embedding_768"] = self._vector_literal(vector)
-                else:
-                    raise RuntimeError(f"Unsupported embedding dimension: {len(vector)}")
-            rows.append(row)
+        job_id = jobs[0]["id"]
+        uploaded = False
         try:
+            self._request(
+                "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
+                {"status": "processing", "attempts": 1, "started_at": "now()"},
+            )
+            self._storage_request(
+                "POST", f"object/research-documents/{object_path}", raw_bytes, media_type
+            )
+            uploaded = True
+            self._request(
+                "POST", "research_documents",
+                {
+                    "id": document_id,
+                    "workspace_id": workspace_id,
+                    "created_by": self.user_id,
+                    "filename": filename,
+                    "content_hash": digest,
+                    "media_type": media_type,
+                    "byte_size": len(raw_bytes),
+                    "storage_bucket": "research-documents",
+                    "storage_path": object_path,
+                    "status": "processing",
+                },
+            )
+            rows = []
+            settings = get_settings()
+            for index, chunk in enumerate(chunks):
+                row = {
+                    "document_id": document_id,
+                    "workspace_id": workspace_id,
+                    "chunk_index": index,
+                    "content": chunk,
+                    "embedding_provider": settings.embedding_provider,
+                    "embedding_model": (
+                        settings.openai_embedding_model
+                        if settings.embedding_provider == "openai"
+                        else settings.ollama_embedding_model
+                        if settings.embedding_provider == "ollama"
+                        else None
+                    ),
+                }
+                try:
+                    vector = embed_text(chunk)
+                except (RuntimeError, ValueError):
+                    vector = None
+                if vector:
+                    if len(vector) == 1536:
+                        row["embedding_1536"] = self._vector_literal(vector)
+                    elif len(vector) == 768:
+                        row["embedding_768"] = self._vector_literal(vector)
+                    else:
+                        raise RuntimeError(f"Unsupported embedding dimension: {len(vector)}")
+                rows.append(row)
             if rows:
                 self._request("POST", "research_document_chunks", rows)
-        except RuntimeError:
-            cleanup = urlencode({"id": f"eq.{document_id}"})
+            self._request(
+                "PATCH", f"research_documents?id=eq.{document_id}", {"status": "ready"}
+            )
+            self._request(
+                "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
+                {"document_id": document_id, "status": "completed", "finished_at": "now()"},
+            )
+        except Exception as exc:
             try:
-                self._request("DELETE", f"research_documents?{cleanup}")
-            finally:
-                raise
+                self._request(
+                    "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
+                    {"document_id": document_id, "status": "failed", "error_message": str(exc)[:1000], "finished_at": "now()"},
+                )
+                self._request(
+                    "PATCH", f"research_documents?id=eq.{document_id}", {"status": "failed"}
+                )
+            except Exception:
+                pass
+            if uploaded:
+                self._delete_storage_object(object_path)
+            raise
         return document_id, len(chunks)
 
     def list_documents(self) -> list[dict]:
         workspace_id = self.workspace_id()
         query = urlencode(
             {
-                "select": "id,filename,created_at,status,byte_size",
+                "select": "id,filename,created_at,status,byte_size,media_type,storage_bucket,storage_path",
                 "workspace_id": f"eq.{workspace_id}",
                 "order": "created_at.desc",
             }
