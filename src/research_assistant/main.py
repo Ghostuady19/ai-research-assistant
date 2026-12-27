@@ -2,14 +2,22 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
+
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+
 from research_assistant.auth import get_current_user
 from research_assistant.config import get_settings
 from research_assistant.database import connection, initialize_database
 from research_assistant.ingestion import SUPPORTED_SUFFIXES, ingest_bytes, ingest_folder
-from research_assistant.models import AskRequest, AskResponse, IngestResponse, ResearchRequest, ResearchResponse
+from research_assistant.models import (
+    AskRequest,
+    AskResponse,
+    IngestResponse,
+    ResearchRequest,
+    ResearchResponse,
+)
 from research_assistant.research import run_research
 from research_assistant.retrieval import search_chunks
 from research_assistant.services import build_grounded_answer
