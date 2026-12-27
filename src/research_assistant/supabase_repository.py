@@ -2,6 +2,7 @@ import hashlib
 import json
 import mimetypes
 import uuid
+from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -153,7 +154,7 @@ class SupabaseRepository:
         try:
             self._request(
                 "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
-                {"status": "processing", "attempts": 1, "started_at": "now()"},
+                {"status": "processing", "attempts": 1, "started_at": datetime.now(timezone.utc).isoformat()},
             )
             self._storage_request(
                 "POST", f"object/research-documents/{object_path}", raw_bytes, media_type
@@ -210,7 +211,7 @@ class SupabaseRepository:
             )
             self._request(
                 "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
-                {"document_id": document_id, "status": "completed", "finished_at": "now()"},
+                {"document_id": document_id, "status": "completed", "finished_at": datetime.now(timezone.utc).isoformat()},
             )
         except Exception as exc:
             try:
