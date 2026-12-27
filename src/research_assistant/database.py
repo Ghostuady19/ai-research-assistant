@@ -1,6 +1,7 @@
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
+
 from research_assistant.config import get_settings
 
 @contextmanager
