@@ -58,7 +58,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title="AI Research Assistant",
     description="Multi-user hybrid RAG research platform with Supabase Auth and tenant-scoped Postgres.",
-    version="0.4.0",
+    version="0.5.0",
     lifespan=lifespan,
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
