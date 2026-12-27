@@ -72,6 +72,9 @@ architecture, configuration and limitations.
 - POST /ask — hybrid retrieval and grounded answer
 - POST /research — research plan, knowledge-base search and optional web leads
 - GET /documents — indexed document inventory
+- GET /research/history — saved research runs and source snapshots
+- GET /ingestion/jobs — workspace-scoped job status and retry information
+- GET /audit/events — workspace-scoped activity history
 
 Supabase mode requires an authenticated Supabase bearer token for workspace endpoints.
 
@@ -88,7 +91,7 @@ The app uses FastAPI, interchangeable OpenAI/Ollama model providers, and two sto
 adapters: SQLite/FTS5 for local mode and Supabase Postgres/pgvector for hosted mode.
 The Postgres repository stores original uploads in a private Supabase Storage bucket.
 The API enqueues uploads and returns a job-backed queued status. Run a separate worker
-process with `python -m research_assistant.worker`; it claims jobs atomically using
+process with `python -m research_assistant.worker` (also works as the container command); it claims jobs atomically using
 short-lived leases, downloads source files, extracts text, creates OpenAI/Ollama vectors,
 and records completion or exponential-backoff retries. The worker requires
 `SUPABASE_SERVICE_ROLE_KEY`, which must exist only in the worker's private environment.
