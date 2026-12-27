@@ -26,12 +26,13 @@ class IngestionWorker:
 
     def __init__(self) -> None:
         settings = get_settings()
-        if not settings.supabase_url or not (settings.supabase_secret_key or settings.supabase_service_role_key):
+        server_key = settings.supabase_secret_key or settings.supabase_service_role_key
+        if not settings.supabase_url or not server_key:
             raise RuntimeError(
                 "SUPABASE_URL and SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY) are required for the worker"
             )
         self.base_url = settings.supabase_url.rstrip("/")
-        self.key = settings.supabase_secret_key or settings.supabase_service_role_key
+        self.key = server_key
         self.use_bearer = not bool(settings.supabase_secret_key)
         self.worker_id = settings.worker_id or socket.gethostname()
         self.batch_size = max(1, min(settings.worker_batch_size, 10))
