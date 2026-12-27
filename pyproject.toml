@@ -29,6 +29,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = ["integration: opt-in tests requiring external services and test credentials"]
 
 [tool.ruff]
 line-length = 120
