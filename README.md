@@ -7,6 +7,8 @@ A local-first research workspace with hybrid retrieval-augmented generation (RAG
 - PDF, DOCX, TXT and Markdown extraction, deduplication and overlapping chunking.
 - SQLite FTS5 retrieval in local mode.
 - Supabase Postgres storage with workspace-scoped documents and chunks in hosted mode.
+- Original uploads stored in a private, workspace-member-scoped Supabase Storage bucket.
+- Durable ingestion job records with queued/processing/completed/failed states and bounded retry metadata.
 - pgvector cosine retrieval using 1536-dimension OpenAI or 768-dimension Ollama embeddings, plus keyword/vector reciprocal-rank fusion.
 - OpenAI cloud models or local Ollama chat and embedding models. Evidence-only mode works without either.
 - Grounded answers with evidence citations and prompt-injection resistance for retrieved document text.
@@ -84,13 +86,15 @@ Supabase mode requires an authenticated Supabase bearer token for workspace endp
 
 The app uses FastAPI, interchangeable OpenAI/Ollama model providers, and two storage
 adapters: SQLite/FTS5 for local mode and Supabase Postgres/pgvector for hosted mode.
-The Postgres repository stores extracted text and chunks in the database; original
-file bytes are not yet persisted in Supabase Storage. Keyword matching in Postgres
+The Postgres repository stores extracted text and chunks in the database and original
+file bytes in a private Supabase Storage bucket. Ingestion job state is persisted, but
+processing still runs synchronously in the API process; a separately supervised worker
+and automatic retry scheduler are the next operational step. Keyword matching in Postgres
 is currently a lightweight application-side ranker; vector similarity uses
-dimension-specific pgvector functions under caller RLS. Real two-user end-to-end RLS
-tests, durable background ingestion, invitations/role management, audit event
-emission, research-run persistence, OCR, streaming, and autonomous multi-tool agents
-remain future work.
+dimension-specific pgvector functions under caller RLS. The two-user RLS test suite is opt-in and requires two pre-existing test-user JWTs;
+it is not a substitute for running that live test in a controlled environment.
+Invitations/role management, audit event emission, research-run persistence, OCR,
+streaming, and autonomous multi-tool agents remain future work.
 
 Before public exposure, configure HTTPS, secret management, rate limiting, monitoring,
 backups and operational alerts. LLM providers receive retrieved passages when
