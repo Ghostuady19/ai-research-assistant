@@ -13,7 +13,7 @@ A local-first research workspace with hybrid retrieval-augmented generation (RAG
 - OpenAI cloud models or local Ollama chat and embedding models. Evidence-only mode works without either.
 - Grounded answers with evidence citations and prompt-injection resistance for retrieved document text.
 - Research workflow with a structured plan, local knowledge-base search and optional Tavily web-search leads.
-- Web dashboard for uploads, questions, research and document inventory.
+- Web dashboard for uploads, questions, research, document inventory and explicit workspace selection.
 - FastAPI/OpenAPI, Supabase Auth, durable background ingestion worker, research history, Docker and GitHub Actions CI.
 
 ## Quick start (Python 3.11+ / Windows PowerShell)
@@ -71,7 +71,7 @@ architecture, configuration and limitations.
 - POST /ingest/folder — index supported files in inbox
 - POST /ask — hybrid retrieval and grounded answer
 - POST /research — research plan, knowledge-base search and optional web leads
-- GET /documents — indexed document inventory
+- GET /workspaces — authenticated workspace memberships and roles\n- All hosted workspace endpoints accept `X-Research-Workspace-ID`; the API verifies the caller's membership under RLS before accessing that workspace.\n- GET /documents — indexed document inventory
 - GET /research/history — saved research runs and source snapshots
 - GET /ingestion/jobs — workspace-scoped job status and retry information
 - GET /audit/events — workspace-scoped activity history
@@ -101,7 +101,7 @@ source snapshots, and audit events are persisted and exposed through `/research/
 is currently a lightweight application-side ranker; vector similarity uses
 dimension-specific pgvector functions under caller RLS. The two-user RLS test suite is opt-in and requires two pre-existing test-user JWTs;
 it is not a substitute for running that live test in a controlled environment.
-Invitations/role management, workspace switching, live two-user RLS verification, OCR,
+Invitations/role management, live two-user RLS verification, OCR,
 streaming, and autonomous multi-tool agents remain future work. Deploy the API and worker
 as separate supervised processes and provide the worker's service-role secret only to
 the worker runtime.
