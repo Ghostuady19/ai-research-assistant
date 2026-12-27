@@ -183,7 +183,7 @@ def research_history(auth: Annotated[AuthContext, Depends(get_auth_context)], li
     if get_settings().database_backend.lower() != "supabase":
         return {"runs": []}
     try:
-        runs = SupabaseRepository(auth.access_token or "", auth.user_id).list_research_runs(limit)
+        runs = SupabaseRepository(auth.access_token or "", auth.user_id, auth.workspace_id).list_research_runs(limit)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"runs": runs}
