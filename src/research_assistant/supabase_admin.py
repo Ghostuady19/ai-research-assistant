@@ -127,6 +127,7 @@ class SupabaseAdminRepository:
             "select": "id,email,role,status,expires_at,created_at",
             "workspace_id": f"eq.{workspace_id}",
             "status": "eq.pending",
+            "expires_at": f"gt.{datetime.now(UTC).isoformat()}",
             "order": "created_at.desc",
         })
         return self._request("GET", f"research_workspace_invitations?{query}")
@@ -143,6 +144,17 @@ class SupabaseAdminRepository:
         if not self.public_app_url:
             raise RuntimeError("PUBLIC_APP_URL must be configured before sending workspace invitations")
 
+        expired_query = urlencode({
+            "workspace_id": f"eq.{workspace_id}",
+            "email": f"eq.{email}",
+            "status": "eq.pending",
+            "expires_at": f"lte.{datetime.now(UTC).isoformat()}",
+        })
+        self._request(
+            "PATCH",
+            f"research_workspace_invitations?{expired_query}",
+            {"status": "revoked"},
+        )
         invitation = self._request(
             "POST",
             "research_workspace_invitations?select=id,email,role,status,expires_at,created_at",
