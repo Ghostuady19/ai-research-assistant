@@ -7,7 +7,7 @@ def test_supabase_upload_skips_extraction_and_chunking(monkeypatch):
     captured = {}
 
     class FakeRepository:
-        def __init__(self, access_token, user_id):
+        def __init__(self, access_token, user_id, workspace_id=None):
             captured["auth"] = (access_token, user_id)
 
         def enqueue_document(self, filename, raw, media_type):
@@ -39,7 +39,7 @@ def test_supabase_ingest_text_queues_text_without_chunking(monkeypatch):
     captured = {}
 
     class FakeRepository:
-        def __init__(self, access_token, user_id):
+        def __init__(self, access_token, user_id, workspace_id=None):
             pass
 
         def enqueue_document(self, filename, raw, media_type):
