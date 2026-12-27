@@ -143,6 +143,10 @@ class IngestionWorker:
         document = documents[0]
         if not document.get("storage_bucket") or not document.get("storage_path"):
             raise RuntimeError("Ingestion document has no stored source object")
+        self._request(
+            "DELETE",
+            "research_document_chunks?document_id=eq." + document_id + "&workspace_id=eq." + job["workspace_id"],
+        )
         raw = self._download(document["storage_bucket"], document["storage_path"])
         text = extract_text(document["filename"], raw)
         if not text.strip():
