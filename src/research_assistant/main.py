@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from research_assistant.auth import get_current_user
+from research_assistant.auth import AuthContext, get_auth_context
 from research_assistant.config import get_settings
 from research_assistant.database import connection, initialize_database
 from research_assistant.ingestion import SUPPORTED_SUFFIXES, ingest_bytes, ingest_folder
@@ -21,8 +21,10 @@ from research_assistant.models import (
 from research_assistant.research import run_research
 from research_assistant.retrieval import search_chunks
 from research_assistant.services import build_grounded_answer
+from research_assistant.supabase_repository import SupabaseRepository
 
 STATIC_DIR = Path(os.environ.get("STATIC_DIR", Path(__file__).resolve().parents[2] / "static"))
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -31,36 +33,58 @@ async def lifespan(_: FastAPI):
         not settings.supabase_url or not settings.supabase_publishable_key
     ):
         raise RuntimeError("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are required in production")
-    initialize_database()
+    if settings.database_backend.lower() == "supabase":
+        if not settings.supabase_url or not settings.supabase_publishable_key:
+            raise RuntimeError("Supabase database mode requires SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY")
+    elif settings.database_backend.lower() == "sqlite":
+        initialize_database()
+    else:
+        raise RuntimeError("DATABASE_BACKEND must be sqlite or supabase")
     yield
 
-app = FastAPI(title="AI Research Assistant",
-    description="Multi-user hybrid RAG research platform with Supabase Auth.",
-    version="0.3.0", lifespan=lifespan)
+
+app = FastAPI(
+    title="AI Research Assistant",
+    description="Multi-user hybrid RAG research platform with Supabase Auth and tenant-scoped Postgres.",
+    version="0.4.0",
+    lifespan=lifespan,
+)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
 
 @app.get("/", include_in_schema=False)
 def dashboard():
     return FileResponse(STATIC_DIR / "index.html")
 
+
 @app.get("/client-config")
 def client_config():
     settings = get_settings()
-    return {"supabase_url": settings.supabase_url,
+    return {
+        "supabase_url": settings.supabase_url,
         "supabase_publishable_key": settings.supabase_publishable_key,
-        "auth_enabled": bool(settings.supabase_url and settings.supabase_publishable_key)}
+        "auth_enabled": bool(settings.supabase_url and settings.supabase_publishable_key),
+    }
+
 
 @app.get("/health")
 def health():
     settings = get_settings()
-    return {"status": "ok", "service": settings.app_name,
+    return {
+        "status": "ok",
+        "service": settings.app_name,
         "generation_provider": settings.generation_provider,
         "embedding_provider": settings.embedding_provider,
-        "auth_enabled": bool(settings.supabase_url and settings.supabase_publishable_key)}
+        "database_backend": settings.database_backend,
+        "auth_enabled": bool(settings.supabase_url and settings.supabase_publishable_key),
+    }
+
 
 @app.post("/ingest/file", response_model=IngestResponse)
-async def ingest_uploaded_file(file: Annotated[UploadFile, File(...)],
-    user_id: Annotated[str, Depends(get_current_user)]):
+async def ingest_uploaded_file(
+    file: Annotated[UploadFile, File(...)],
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+):
     filename = Path(file.filename or "upload.txt").name
     if Path(filename).suffix.lower() not in SUPPORTED_SUFFIXES:
         raise HTTPException(status_code=415, detail="Supported formats: .txt, .md, .pdf, .docx")
@@ -68,33 +92,64 @@ async def ingest_uploaded_file(file: Annotated[UploadFile, File(...)],
     if len(raw) > get_settings().max_upload_mb * 1_000_000:
         raise HTTPException(status_code=413, detail="File exceeds upload size limit")
     try:
-        doc_id, count = ingest_bytes(filename, raw, user_id)
+        doc_id, count = ingest_bytes(filename, raw, auth.user_id, auth.access_token)
     except (ValueError, UnicodeDecodeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     return IngestResponse(filename=filename, chunks_created=count, document_id=doc_id)
 
+
 @app.post("/ingest/folder")
-def ingest_inbox(user_id: Annotated[str, Depends(get_current_user)]):
-    results = ingest_folder(get_settings().inbox_path, user_id)
-    return {"files_processed": len(results), "documents": [
-        {"filename": name, "document_id": doc_id, "chunks_created": count}
-        for name, doc_id, count in results]}
+def ingest_inbox(auth: Annotated[AuthContext, Depends(get_auth_context)]):
+    try:
+        results = ingest_folder(get_settings().inbox_path, auth.user_id, auth.access_token)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {
+        "files_processed": len(results),
+        "documents": [
+            {"filename": name, "document_id": doc_id, "chunks_created": count}
+            for name, doc_id, count in results
+        ],
+    }
+
 
 @app.post("/ask", response_model=AskResponse)
-def ask(request: AskRequest, user_id: Annotated[str, Depends(get_current_user)]):
-    sources = search_chunks(request.question, request.top_k, user_id)
+def ask(request: AskRequest, auth: Annotated[AuthContext, Depends(get_auth_context)]):
+    try:
+        sources = search_chunks(request.question, request.top_k, auth.user_id, auth.access_token)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     answer, mode = build_grounded_answer(request.question, sources, request.provider)
     return AskResponse(answer=answer, mode=mode, sources=sources)
 
+
 @app.post("/research", response_model=ResearchResponse)
-def research(request: ResearchRequest, user_id: Annotated[str, Depends(get_current_user)]):
-    subquestions, synthesis, sources, web_sources = run_research(
-        request.question, request.top_k, request.include_web, user_id)
-    return ResearchResponse(question=request.question, subquestions=subquestions,
-        synthesis=synthesis, sources=sources, web_sources=web_sources)
+def research(request: ResearchRequest, auth: Annotated[AuthContext, Depends(get_auth_context)]):
+    try:
+        subquestions, synthesis, sources, web_sources = run_research(
+            request.question, request.top_k, request.include_web, auth.user_id, auth.access_token
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return ResearchResponse(
+        question=request.question,
+        subquestions=subquestions,
+        synthesis=synthesis,
+        sources=sources,
+        web_sources=web_sources,
+    )
+
 
 @app.get("/documents")
-def list_documents(user_id: Annotated[str, Depends(get_current_user)]):
+def list_documents(auth: Annotated[AuthContext, Depends(get_auth_context)]):
+    if get_settings().database_backend.lower() == "supabase":
+        try:
+            documents = SupabaseRepository(auth.access_token or "", auth.user_id).list_documents()
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"documents": documents}
     initialize_database()
     with connection() as conn:
         rows = conn.execute("""
@@ -103,5 +158,5 @@ def list_documents(user_id: Annotated[str, Depends(get_current_user)]):
             FROM documents d LEFT JOIN chunks c ON c.document_id = d.id
             WHERE d.user_id = ?
             GROUP BY d.id ORDER BY d.created_at DESC
-        """, (user_id,)).fetchall()
+        """, (auth.user_id,)).fetchall()
     return {"documents": [dict(row) for row in rows]}
