@@ -97,7 +97,12 @@ async def ingest_uploaded_file(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return IngestResponse(filename=filename, chunks_created=count, document_id=doc_id)
+    return IngestResponse(
+        filename=filename,
+        chunks_created=count,
+        document_id=doc_id,
+        status="queued" if get_settings().database_backend.lower() == "supabase" else "completed",
+    )
 
 
 @app.post("/ingest/folder")
@@ -133,13 +138,59 @@ def research(request: ResearchRequest, auth: Annotated[AuthContext, Depends(get_
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    run_id = None
+    if get_settings().database_backend.lower() == "supabase":
+        try:
+            repository = SupabaseRepository(auth.access_token or "", auth.user_id)
+            run_id = repository.create_research_run(
+                request.question,
+                synthesis,
+                [source.model_dump() for source in sources],
+                {"subquestions": subquestions, "web_sources": web_sources},
+            )
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
     return ResearchResponse(
         question=request.question,
         subquestions=subquestions,
         synthesis=synthesis,
         sources=sources,
         web_sources=web_sources,
+        run_id=run_id,
     )
+
+
+@app.get("/research/history")
+def research_history(auth: Annotated[AuthContext, Depends(get_auth_context)], limit: int = 50):
+    if get_settings().database_backend.lower() != "supabase":
+        return {"runs": []}
+    try:
+        runs = SupabaseRepository(auth.access_token or "", auth.user_id).list_research_runs(limit)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"runs": runs}
+
+
+@app.get("/ingestion/jobs")
+def ingestion_jobs(auth: Annotated[AuthContext, Depends(get_auth_context)], limit: int = 50):
+    if get_settings().database_backend.lower() != "supabase":
+        return {"jobs": []}
+    try:
+        jobs = SupabaseRepository(auth.access_token or "", auth.user_id).list_ingestion_jobs(limit)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"jobs": jobs}
+
+
+@app.get("/audit/events")
+def audit_events(auth: Annotated[AuthContext, Depends(get_auth_context)], limit: int = 50):
+    if get_settings().database_backend.lower() != "supabase":
+        return {"events": []}
+    try:
+        events = SupabaseRepository(auth.access_token or "", auth.user_id).list_audit_events(limit)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"events": events}
 
 
 @app.get("/documents")

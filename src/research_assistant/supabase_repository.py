@@ -68,7 +68,7 @@ class SupabaseRepository:
                 "apikey": self.api_key,
                 "Authorization": f"Bearer {self.access_token}",
                 "Content-Type": media_type,
-                "x-upsert": "false",
+                "x-upsert": "true",
             },
         )
         try:
@@ -133,6 +133,7 @@ class SupabaseRepository:
         self, filename: str, text: str, chunks: list[str], raw_bytes: bytes | None = None,
         media_type: str | None = None,
     ) -> tuple[str, int]:
+        """Persist the original upload and enqueue work; a separate worker creates chunks."""
         workspace_id = self.workspace_id()
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
         query = urlencode(
@@ -151,105 +152,64 @@ class SupabaseRepository:
         object_path = f"{workspace_id}/{document_id}/{quote(filename, safe='')}"
         raw_bytes = raw_bytes if raw_bytes is not None else text.encode("utf-8")
         media_type = media_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        document_payload = {
+            "id": document_id,
+            "workspace_id": workspace_id,
+            "created_by": self.user_id,
+            "filename": filename,
+            "content_hash": digest,
+            "media_type": media_type,
+            "byte_size": len(raw_bytes),
+            "storage_bucket": "research-documents",
+            "storage_path": object_path,
+            "status": "queued",
+        }
+        if existing:
+            self._request(
+                "DELETE",
+                f"research_document_chunks?document_id=eq.{document_id}&workspace_id=eq.{workspace_id}",
+            )
+            self._delete_storage_object(object_path)
+            self._request("PATCH", f"research_documents?id=eq.{document_id}", document_payload)
+        else:
+            self._request("POST", "research_documents", document_payload)
+
         jobs = self._request(
-            "POST", "research_ingestion_jobs?select=id",
-            {"workspace_id": workspace_id, "created_by": self.user_id, "status": "queued"},
+            "POST",
+            "research_ingestion_jobs?select=id",
+            {
+                "workspace_id": workspace_id,
+                "document_id": document_id,
+                "created_by": self.user_id,
+                "status": "queued",
+            },
         )
         job_id = jobs[0]["id"]
-        uploaded = False
         try:
-            if existing:
-                self._request(
-                    "DELETE",
-                    f"research_document_chunks?document_id=eq.{document_id}&workspace_id=eq.{workspace_id}",
-                )
-                self._delete_storage_object(object_path)
-            self._request(
-                "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
-                {"status": "processing", "attempts": 1, "started_at": datetime.now(UTC).isoformat()},
-            )
             self._storage_request(
                 "POST", f"object/research-documents/{object_path}", raw_bytes, media_type
             )
-            uploaded = True
-            document_payload = {
-                "id": document_id,
-                "workspace_id": workspace_id,
-                "created_by": self.user_id,
-                "filename": filename,
-                "content_hash": digest,
-                "media_type": media_type,
-                "byte_size": len(raw_bytes),
-                "storage_bucket": "research-documents",
-                "storage_path": object_path,
-                "status": "processing",
-            }
-            if existing:
-                self._request("PATCH", f"research_documents?id=eq.{document_id}", document_payload)
-            else:
-                self._request("POST", "research_documents", document_payload)
-            rows = []
-            settings = get_settings()
-            for index, chunk in enumerate(chunks):
-                row = {
-                    "document_id": document_id,
-                    "workspace_id": workspace_id,
-                    "chunk_index": index,
-                    "content": chunk,
-                    "embedding_provider": settings.embedding_provider,
-                    "embedding_model": (
-                        settings.openai_embedding_model
-                        if settings.embedding_provider == "openai"
-                        else settings.ollama_embedding_model
-                        if settings.embedding_provider == "ollama"
-                        else None
-                    ),
-                }
-                try:
-                    vector = embed_text(chunk)
-                except (RuntimeError, ValueError):
-                    vector = None
-                if vector:
-                    if len(vector) == 1536:
-                        row["embedding_1536"] = self._vector_literal(vector)
-                    elif len(vector) == 768:
-                        row["embedding_768"] = self._vector_literal(vector)
-                    else:
-                        raise RuntimeError(f"Unsupported embedding dimension: {len(vector)}")
-                rows.append(row)
-            if rows:
-                self._request("POST", "research_document_chunks", rows)
-            self._request(
-                "PATCH", f"research_documents?id=eq.{document_id}", {"status": "ready"}
+            self.record_audit_event(
+                "document.ingestion_queued",
+                "document",
+                document_id,
+                {"filename": filename, "job_id": job_id, "byte_size": len(raw_bytes)},
             )
+        except Exception as exc:
             self._request(
-                "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
+                "PATCH",
+                f"research_ingestion_jobs?id=eq.{job_id}",
                 {
-                    "document_id": document_id,
-                    "status": "completed",
+                    "status": "failed",
+                    "error_message": str(exc)[:1000],
                     "finished_at": datetime.now(UTC).isoformat(),
                 },
             )
-        except Exception as exc:
-            try:
-                self._request(
-                    "PATCH", f"research_ingestion_jobs?id=eq.{job_id}",
-                    {
-                        "document_id": document_id,
-                        "status": "failed",
-                        "error_message": str(exc)[:1000],
-                        "finished_at": datetime.now(UTC).isoformat(),
-                    },
-                )
-                self._request(
-                    "PATCH", f"research_documents?id=eq.{document_id}", {"status": "failed"}
-                )
-            except Exception:
-                pass
-            if uploaded:
-                self._delete_storage_object(object_path)
+            self._request(
+                "PATCH", f"research_documents?id=eq.{document_id}", {"status": "failed"}
+            )
             raise
-        return document_id, len(chunks)
+        return document_id, 0
 
     def list_documents(self) -> list[dict]:
         workspace_id = self.workspace_id()
@@ -271,6 +231,87 @@ class SupabaseRepository:
             )
             document["chunk_count"] = len(self._request("GET", f"research_document_chunks?{count_query}"))
         return documents
+
+    def list_ingestion_jobs(self, limit: int = 50) -> list[dict]:
+        workspace_id = self.workspace_id()
+        query = urlencode(
+            {
+                "select": "id,document_id,status,attempts,error_message,created_at,started_at,finished_at,available_at",
+                "workspace_id": f"eq.{workspace_id}",
+                "order": "created_at.desc",
+                "limit": str(max(1, min(limit, 100))),
+            }
+        )
+        return self._request("GET", f"research_ingestion_jobs?{query}")
+
+    def create_research_run(
+        self, question: str, answer: str, sources: list[dict], metadata: dict | None = None
+    ) -> str:
+        settings = get_settings()
+        rows = self._request(
+            "POST",
+            "research_runs?select=id",
+            {
+                "workspace_id": self.workspace_id(),
+                "created_by": self.user_id,
+                "question": question,
+                "answer": answer,
+                "provider": settings.generation_provider,
+                "model": settings.openai_model if settings.generation_provider == "openai" else (
+                    settings.ollama_chat_model if settings.generation_provider == "ollama" else None
+                ),
+                "status": "completed",
+                "sources": sources,
+                "metadata": metadata or {},
+            },
+        )
+        run_id = rows[0]["id"]
+        self.record_audit_event(
+            "research.completed",
+            "research_run",
+            run_id,
+            {"question": question[:500], "source_count": len(sources)},
+        )
+        return run_id
+
+    def list_research_runs(self, limit: int = 50) -> list[dict]:
+        query = urlencode(
+            {
+                "select": "id,question,answer,provider,model,status,sources,metadata,created_at",
+                "workspace_id": f"eq.{self.workspace_id()}",
+                "order": "created_at.desc",
+                "limit": str(max(1, min(limit, 100))),
+            }
+        )
+        return self._request("GET", f"research_runs?{query}")
+
+    def record_audit_event(
+        self, event_type: str, resource_type: str | None = None,
+        resource_id: str | None = None, details: dict | None = None,
+    ) -> None:
+        self._request(
+            "POST",
+            "research_audit_events",
+            {
+                "workspace_id": self.workspace_id(),
+                "actor_id": self.user_id,
+                "event_type": event_type,
+                "resource_type": resource_type,
+                "resource_id": resource_id,
+                "details": details or {},
+            },
+        )
+
+    def list_audit_events(self, limit: int = 50) -> list[dict]:
+        query = urlencode(
+            {
+                "select": "id,actor_id,event_type,resource_type,resource_id,details,created_at",
+                "workspace_id": f"eq.{self.workspace_id()}",
+                "order": "created_at.desc",
+                "limit": str(max(1, min(limit, 100))),
+            }
+        )
+        return self._request("GET", f"research_audit_events?{query}")
 
     def search_chunks(self, query_text: str, top_k: int = 5) -> list[Source]:
         workspace_id = self.workspace_id()

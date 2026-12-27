@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     tavily_api_key: str | None = None
     supabase_url: str | None = None
     supabase_publishable_key: str | None = None
+    supabase_service_role_key: str | None = None
+    worker_id: str = "research-worker"
+    worker_poll_seconds: float = 3.0
+    worker_batch_size: int = 2
+    worker_lease_seconds: int = 300
     max_upload_mb: int = 15
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

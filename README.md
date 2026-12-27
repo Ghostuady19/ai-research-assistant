@@ -14,7 +14,7 @@ A local-first research workspace with hybrid retrieval-augmented generation (RAG
 - Grounded answers with evidence citations and prompt-injection resistance for retrieved document text.
 - Research workflow with a structured plan, local knowledge-base search and optional Tavily web-search leads.
 - Web dashboard for uploads, questions, research and document inventory.
-- FastAPI/OpenAPI, Supabase Auth, Docker and GitHub Actions CI.
+- FastAPI/OpenAPI, Supabase Auth, durable background ingestion worker, research history, Docker and GitHub Actions CI.
 
 ## Quick start (Python 3.11+ / Windows PowerShell)
 
@@ -72,6 +72,9 @@ architecture, configuration and limitations.
 - POST /ask — hybrid retrieval and grounded answer
 - POST /research — research plan, knowledge-base search and optional web leads
 - GET /documents — indexed document inventory
+- GET /research/history — saved research runs and source snapshots
+- GET /ingestion/jobs — workspace-scoped job status and retry information
+- GET /audit/events — workspace-scoped activity history
 
 Supabase mode requires an authenticated Supabase bearer token for workspace endpoints.
 
@@ -86,15 +89,22 @@ Supabase mode requires an authenticated Supabase bearer token for workspace endp
 
 The app uses FastAPI, interchangeable OpenAI/Ollama model providers, and two storage
 adapters: SQLite/FTS5 for local mode and Supabase Postgres/pgvector for hosted mode.
-The Postgres repository stores extracted text and chunks in the database and original
-file bytes in a private Supabase Storage bucket. Ingestion job state is persisted, but
-processing still runs synchronously in the API process; a separately supervised worker
-and automatic retry scheduler are the next operational step. Keyword matching in Postgres
+The Postgres repository stores original uploads in a private Supabase Storage bucket.
+The API enqueues uploads and returns a job-backed queued status. Run a separate worker
+process with `python -m research_assistant.worker` (also works as the container command); it claims jobs atomically using
+short-lived leases, downloads source files, extracts text, creates OpenAI/Ollama vectors,
+and records completion or exponential-backoff retries. The worker requires
+`SUPABASE_SERVICE_ROLE_KEY`, which must exist only in the worker's private environment.
+The API and browser continue to use the publishable key and caller JWT. Research runs,
+source snapshots, and audit events are persisted and exposed through `/research/history`,
+`/ingestion/jobs`, and `/audit/events`. Keyword matching in Postgres
 is currently a lightweight application-side ranker; vector similarity uses
 dimension-specific pgvector functions under caller RLS. The two-user RLS test suite is opt-in and requires two pre-existing test-user JWTs;
 it is not a substitute for running that live test in a controlled environment.
-Invitations/role management, audit event emission, research-run persistence, OCR,
-streaming, and autonomous multi-tool agents remain future work.
+Invitations/role management, workspace switching, live two-user RLS verification, OCR,
+streaming, and autonomous multi-tool agents remain future work. Deploy the API and worker
+as separate supervised processes and provide the worker's service-role secret only to
+the worker runtime.
 
 Before public exposure, configure HTTPS, secret management, rate limiting, monitoring,
 backups and operational alerts. LLM providers receive retrieved passages when

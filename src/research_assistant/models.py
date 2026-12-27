@@ -26,6 +26,7 @@ class IngestResponse(BaseModel):
     filename: str
     chunks_created: int
     document_id: int | str
+    status: str = "completed"
 
 
 class ResearchRequest(BaseModel):
@@ -40,3 +41,4 @@ class ResearchResponse(BaseModel):
     synthesis: str
     sources: list[Source]
     web_sources: list[dict[str, str]] = []
+    run_id: str | None = None
