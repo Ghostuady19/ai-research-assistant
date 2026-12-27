@@ -34,6 +34,22 @@ Set OLLAMA_BASE_URL, OLLAMA_CHAT_MODEL and OLLAMA_EMBEDDING_MODEL as needed. Ope
 
 Optional Tavily web research requires TAVILY_API_KEY. API_KEY enables shared bearer-token protection; APP_ENV=production requires API_KEY.
 
+## SaaS authentication foundation
+
+The app supports Supabase Auth email/password sessions. Configure `SUPABASE_URL` and
+`SUPABASE_PUBLISHABLE_KEY`; the dashboard signs users in through Supabase and sends
+their access token to the API. The API validates each token with Supabase Auth and
+uses the verified user ID to scope document ingestion, retrieval, research and listing.
+Production startup fails closed if these settings are missing. Local development
+without Supabase uses the isolated `local` development identity.
+
+**Current storage boundary:** document content still uses SQLite. User scoping is
+implemented and tested, but SQLite is not suitable for horizontally scaled/stateless
+production hosting. Before public SaaS launch, move document metadata and chunks to
+managed Postgres/pgvector or another durable tenant-aware store and enforce equivalent
+Postgres RLS policies. The existing Supabase project associated with this account is
+currently inactive and has not been restored or modified by this commit.
+
 ## API
 
 - GET / — web dashboard
