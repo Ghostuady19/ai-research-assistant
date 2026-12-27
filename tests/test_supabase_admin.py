@@ -9,7 +9,8 @@ from research_assistant.supabase_admin import SupabaseAdminRepository
 def settings():
     return SimpleNamespace(
         supabase_url="https://example.supabase.co",
-        supabase_service_role_key="sb_secret_test",
+        supabase_secret_key=None,
+        supabase_service_role_key="legacy-service-role-jwt",
         public_app_url="https://research.example.com",
     )
 
@@ -116,3 +117,59 @@ def test_existing_user_gets_magic_link_without_creating_an_account(monkeypatch):
     assert calls[1][0] == "POST"
     assert calls[1][1].startswith("otp?")
     assert calls[1][2] == {"email": "existing@example.com", "create_user": False}
+
+
+def test_modern_secret_key_is_preferred_over_legacy_jwt(monkeypatch):
+    monkeypatch.setattr(
+        supabase_admin,
+        "get_settings",
+        lambda: SimpleNamespace(
+            supabase_url="https://example.supabase.co",
+            supabase_secret_key="sb_secret_modern",
+            supabase_service_role_key="legacy-service-role-jwt",
+            public_app_url="https://research.example.com",
+        ),
+    )
+    repo = SupabaseAdminRepository()
+    assert repo.key == "sb_secret_modern"
+    assert repo.use_bearer is False
+
+
+def test_legacy_service_role_jwt_uses_bearer_header(monkeypatch):
+    repo = repository(monkeypatch, [])
+    assert repo.key == "legacy-service-role-jwt"
+    assert repo.use_bearer is True
+
+
+def test_modern_secret_key_is_sent_as_apikey_without_bearer(monkeypatch):
+    monkeypatch.setattr(
+        supabase_admin,
+        "get_settings",
+        lambda: SimpleNamespace(
+            supabase_url="https://example.supabase.co",
+            supabase_secret_key="sb_secret_modern",
+            supabase_service_role_key="legacy-service-role-jwt",
+            public_app_url="https://research.example.com",
+        ),
+    )
+    repo = SupabaseAdminRepository()
+    captured = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self):
+            return b"[]"
+
+    def fake_urlopen(request, timeout):
+        captured.append(request)
+        return Response()
+
+    monkeypatch.setattr(supabase_admin, "urlopen", fake_urlopen)
+    repo._request("GET", "research_workspace_members")
+    assert captured[0].get_header("Apikey") == "sb_secret_modern"
+    assert captured[0].get_header("Authorization") is None

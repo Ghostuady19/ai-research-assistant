@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     tavily_api_key: str | None = None
     supabase_url: str | None = None
     supabase_publishable_key: str | None = None
+    supabase_secret_key: str | None = None
     supabase_service_role_key: str | None = None
     public_app_url: str | None = None
     worker_id: str = "research-worker"

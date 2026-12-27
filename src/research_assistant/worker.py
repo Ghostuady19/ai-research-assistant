@@ -1,6 +1,6 @@
 """Standalone Supabase ingestion worker.
 
-Run as a separately supervised process with a server-only service-role key:
+Run as a separately supervised process with a server-only Supabase secret key:
     python -m research_assistant.worker
 """
 
@@ -26,29 +26,33 @@ class IngestionWorker:
 
     def __init__(self) -> None:
         settings = get_settings()
-        if not settings.supabase_url or not settings.supabase_service_role_key:
+        server_key = settings.supabase_secret_key or settings.supabase_service_role_key
+        if not settings.supabase_url or not server_key:
             raise RuntimeError(
-                "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for the worker"
+                "SUPABASE_URL and SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY) are required for the worker"
             )
         self.base_url = settings.supabase_url.rstrip("/")
-        self.key = settings.supabase_service_role_key
+        self.key = server_key
+        self.use_bearer = not bool(settings.supabase_secret_key)
         self.worker_id = settings.worker_id or socket.gethostname()
         self.batch_size = max(1, min(settings.worker_batch_size, 10))
         self.lease_seconds = max(30, min(settings.worker_lease_seconds, 3600))
 
     def _request(self, method: str, path: str, payload: object | None = None) -> object:
         body = None if payload is None else json.dumps(payload).encode("utf-8")
+        headers = {
+            "apikey": self.key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Prefer": "return=representation",
+        }
+        if self.use_bearer:
+            headers["Authorization"] = f"Bearer {self.key}"
         request = Request(
             f"{self.base_url}/rest/v1/{path}",
             data=body,
             method=method,
-            headers={
-                "apikey": self.key,
-                "Authorization": f"Bearer {self.key}",
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-                "Prefer": "return=representation",
-            },
+            headers=headers,
         )
         try:
             with urlopen(request, timeout=45) as response:
@@ -62,9 +66,12 @@ class IngestionWorker:
 
     def _download(self, bucket: str, object_path: str) -> bytes:
         encoded_path = quote(unquote(object_path), safe="/")
+        headers = {"apikey": self.key}
+        if self.use_bearer:
+            headers["Authorization"] = f"Bearer {self.key}"
         request = Request(
             f"{self.base_url}/storage/v1/object/{bucket}/{encoded_path}",
-            headers={"apikey": self.key, "Authorization": f"Bearer {self.key}"},
+            headers=headers,
         )
         try:
             with urlopen(request, timeout=90) as response:

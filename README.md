@@ -51,8 +51,9 @@ To enable tenant-scoped Postgres storage, set the following in the server's priv
     DATABASE_BACKEND=supabase
     SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
     SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+    SUPABASE_SECRET_KEY=sb_secret_...  # server-only; preferred for API admin and worker
 
-The normal data repository uses the caller's JWT for PostgREST requests so RLS remains authoritative. The optional collaboration API uses `SUPABASE_SERVICE_ROLE_KEY` only inside the trusted server to send Supabase Auth invitations and manage membership after checking the caller's workspace role. Configure `PUBLIC_APP_URL` to a URL in Supabase Auth's allowed redirect URL list. The first authenticated request creates a personal workspace and owner membership when needed. Never expose the service-role key or database password to the browser, and never commit credentials.
+The normal data repository uses the caller's JWT for PostgREST requests so RLS remains authoritative. The optional collaboration API uses `SUPABASE_SECRET_KEY` (preferred) or the legacy `SUPABASE_SERVICE_ROLE_KEY` only inside the trusted server to send Supabase Auth invitations and manage membership after checking the caller's workspace role. Configure `PUBLIC_APP_URL` to a URL in Supabase Auth's allowed redirect URL list. The first authenticated request creates a personal workspace and owner membership when needed. Never expose the server secret key, legacy service-role key or database password to the browser, and never commit credentials.
 
 To retain local SQLite storage, use `DATABASE_BACKEND=sqlite` (the default). Local
 development without Supabase uses the isolated `local` identity.
@@ -98,7 +99,7 @@ The API enqueues uploads and returns a job-backed queued status. Run a separate 
 process with `python -m research_assistant.worker` (also works as the container command); it claims jobs atomically using
 short-lived leases, downloads source files, extracts text, creates OpenAI/Ollama vectors,
 and records completion or exponential-backoff retries. The worker requires
-`SUPABASE_SERVICE_ROLE_KEY`, which must exist only in a private server environment.
+`SUPABASE_SECRET_KEY` (preferred) or the legacy `SUPABASE_SERVICE_ROLE_KEY`, which must exist only in a private server environment.
 The same server-only key also enables workspace collaboration routes in the API; it is
 never returned by `/client-config` or sent to the browser. Configure `PUBLIC_APP_URL`
 and add a matching wildcard such as `https://your-application.example.com/**` to Supabase Auth's allowed redirect URLs so invitation links return to the
