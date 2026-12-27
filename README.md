@@ -43,12 +43,16 @@ uses the verified user ID to scope document ingestion, retrieval, research and l
 Production startup fails closed if these settings are missing. Local development
 without Supabase uses the isolated `local` development identity.
 
-**Current storage boundary:** document content still uses SQLite. User scoping is
-implemented and tested, but SQLite is not suitable for horizontally scaled/stateless
-production hosting. Before public SaaS launch, move document metadata and chunks to
-managed Postgres/pgvector or another durable tenant-aware store and enforce equivalent
-Postgres RLS policies. The existing Supabase project associated with this account is
-currently inactive and has not been restored or modified by this commit.
+**Current storage boundary:** the FastAPI application still uses SQLite. A first
+Postgres/pgvector multi-tenant schema is now defined in
+[`supabase/migrations/20261227000100_research_workspace_pgvector.sql`](supabase/migrations/20261227000100_research_workspace_pgvector.sql),
+with RLS policies for workspaces, members, documents, chunks, jobs, research runs and
+audit events. It is a schema foundation only; the application has not yet been migrated
+to the Postgres repository. See [the migration guide](docs/postgres-migration.md).
+
+The previously connected Supabase project contains unrelated application tables and
+must not be used for this app. No migration has been applied to any hosted database.
+A dedicated Supabase project is required before end-to-end database integration.
 
 ## API
 
@@ -71,6 +75,6 @@ Protected endpoints accept Authorization: Bearer <API_KEY> when API_KEY is confi
 
 ## Architecture and production limitations
 
-The app uses FastAPI, SQLite/FTS5, optional persisted embeddings, reciprocal-rank fusion and interchangeable model providers. Research planning is deterministic; Tavily adds external search leads when configured. The app does not yet provide per-user accounts, tenant-scoped authorization, OCR for scanned PDFs, streaming, background ingestion or autonomous multi-tool agents. The shared API key is not a multi-user identity system.
+The app uses FastAPI, SQLite/FTS5, optional persisted embeddings, reciprocal-rank fusion and interchangeable model providers. Research planning is deterministic; Tavily adds external search leads when configured. The app has a Supabase Auth and SQLite user-scoping foundation; the Postgres schema now defines tenant-aware RLS but is not yet wired into the FastAPI runtime. OCR for scanned PDFs, streaming, background ingestion and autonomous multi-tool agents remain future work. The shared API key is not a multi-user identity system.
 
 Before public exposure, configure a strong API_KEY and APP_ENV=production, HTTPS, secret management, per-user authorization, rate limiting, monitoring and backups. LLM providers receive retrieved passages when synthesis is enabled. Review their data policies before indexing confidential information. Never commit API keys or local databases.
