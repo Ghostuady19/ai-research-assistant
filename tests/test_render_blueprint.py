@@ -21,11 +21,12 @@ def test_render_blueprint_keeps_credentials_out_of_source():
         "SUPABASE_PUBLISHABLE_KEY",
         "SUPABASE_SECRET_KEY",
         "OPENAI_API_KEY",
-        "PUBLIC_APP_URL",
     ):
         assert f"key: {key}\n        sync: false" in blueprint
 
     assert "sb_secret_" not in blueprint
+    assert "key: PUBLIC_APP_URL\n        fromService:" in blueprint
+    assert "envVarKey: RENDER_EXTERNAL_URL" in blueprint
     assert "eyJ" not in blueprint
 
 
