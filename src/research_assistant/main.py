@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
@@ -17,9 +18,12 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="AI Research Assistant",
-              description="Local-first document ingestion and evidence-grounded research API.",
-              version="0.1.0", lifespan=lifespan)
+app = FastAPI(
+    title="AI Research Assistant",
+    description="Local-first document ingestion and evidence-grounded research API.",
+    version="0.1.0",
+    lifespan=lifespan,
+)
 
 
 @app.get("/health")
@@ -28,7 +32,7 @@ def health():
 
 
 @app.post("/ingest/file", response_model=IngestResponse)
-async def ingest_uploaded_file(file: UploadFile = File(...)):
+async def ingest_uploaded_file(file: Annotated[UploadFile, File(...)]):
     filename = Path(file.filename or "upload.txt").name
     if Path(filename).suffix.lower() not in {".txt", ".md"}:
         raise HTTPException(status_code=415, detail="Only .txt and .md files are supported")
@@ -48,9 +52,13 @@ async def ingest_uploaded_file(file: UploadFile = File(...)):
 @app.post("/ingest/folder")
 def ingest_inbox():
     results = ingest_folder(get_settings().inbox_path)
-    return {"files_processed": len(results),
-            "documents": [{"filename": n, "document_id": i, "chunks_created": c}
-                          for n, i, c in results]}
+    return {
+        "files_processed": len(results),
+        "documents": [
+            {"filename": name, "document_id": doc_id, "chunks_created": count}
+            for name, doc_id, count in results
+        ],
+    }
 
 
 @app.post("/ask", response_model=AskResponse)
