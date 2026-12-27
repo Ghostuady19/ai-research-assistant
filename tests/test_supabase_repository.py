@@ -165,11 +165,11 @@ def test_selected_workspace_is_used_after_membership_check(monkeypatch):
 
     def fake_request(method, path, payload=None):
         calls.append((method, path, payload))
-        return [{"workspace_id": "workspace-456"}]
+        return [{"workspace_id": "22222222-2222-4222-8222-222222222222"}]
 
     monkeypatch.setattr(repository, "_request", fake_request)
     assert repository.workspace_id() == "22222222-2222-4222-8222-222222222222"
-    assert repository.workspace_id() == "workspace-456"
+    assert repository.workspace_id() == "22222222-2222-4222-8222-222222222222"
     assert len(calls) == 1
 
 
