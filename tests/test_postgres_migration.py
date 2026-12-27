@@ -65,3 +65,27 @@ def test_foreign_key_indexes_cover_supabase_linter_findings():
     ]
     for index in expected_indexes:
         assert f"create index if not exists {index}" in sql
+
+
+
+def test_worker_claim_function_is_service_role_only_and_lease_based():
+    migration = (
+        ROOT / "supabase" / "migrations" / "20261227000500_worker_queue_research_history.sql"
+    ).read_text(encoding="utf-8").lower()
+    assert "for update skip locked" in migration
+    assert "security definer" in migration
+    assert "set search_path = ''" in migration
+    assert "revoke all on function public.claim_research_ingestion_jobs" in migration
+    assert "from public, anon, authenticated" in migration
+    assert "to service_role" in migration
+    assert "attempts < max_attempts" in migration
+    assert "locked_at" in migration
+
+
+def test_worker_and_research_history_routes_are_present():
+    from research_assistant.main import app
+
+    paths = {route.path for route in app.routes}
+    assert "/research/history" in paths
+    assert "/ingestion/jobs" in paths
+    assert "/audit/events" in paths
