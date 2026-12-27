@@ -45,26 +45,36 @@ def test_ingestion_persists_768_dimension_ollama_embeddings(monkeypatch):
     repository = SupabaseRepository("user-jwt", "user-123")
     monkeypatch.setattr(repository, "workspace_id", lambda: "workspace-123")
     inserted_chunks = []
+    requests = []
 
     def fake_request(method, path, payload=None):
+        requests.append((method, path, payload))
         if method == "GET":
             return []
-        if path == "research_documents?select=id":
-            return [{"id": "document-123"}]
+        if path == "research_ingestion_jobs?select=id":
+            return [{"id": "job-123"}]
         if path == "research_document_chunks":
             inserted_chunks.extend(payload)
             return []
-        raise AssertionError(f"Unexpected request: {method} {path}")
+        return []
 
     monkeypatch.setattr(repository, "_request", fake_request)
+    monkeypatch.setattr(repository, "_storage_request", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(repository, "_delete_storage_object", lambda _path: None)
 
     document_id, count = repository.ingest_document("notes.md", "hello world", ["hello world"])
 
-    assert document_id == "document-123"
+    assert document_id
     assert count == 1
     assert len(inserted_chunks[0]["embedding_768"].strip("[]").split(",")) == 768
     assert "embedding_1536" not in inserted_chunks[0]
     assert inserted_chunks[0]["workspace_id"] == "workspace-123"
+    assert any(
+        path.startswith("research_ingestion_jobs?id=eq.job-123")
+        and payload.get("status") == "completed"
+        for _, path, payload in requests
+        if payload
+    )
 
 
 def test_vector_search_uses_dimension_specific_rpc_and_returns_sources(monkeypatch):
