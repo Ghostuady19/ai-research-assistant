@@ -7,6 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str = "AI Research Assistant"
     app_env: str = "development"
+    database_backend: str = "sqlite"
     database_path: Path = Path("data/research.db")
     inbox_path: Path = Path("data/inbox")
     chunk_size: int = 900
@@ -25,6 +26,7 @@ class Settings(BaseSettings):
     supabase_publishable_key: str | None = None
     max_upload_mb: int = 15
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -1,16 +1,18 @@
 # AI Research Assistant
 
-A full-stack, local-first research workspace with hybrid retrieval-augmented generation (RAG), document intelligence, optional web research, and interchangeable OpenAI/Ollama providers.
+A local-first research workspace with hybrid retrieval-augmented generation (RAG), document intelligence, optional web research, and interchangeable OpenAI/Ollama providers. It supports SQLite for local use and Supabase Postgres with tenant-scoped Row Level Security for hosted storage.
 
 ## Capabilities
 
 - PDF, DOCX, TXT and Markdown extraction, deduplication and overlapping chunking.
-- Hybrid retrieval: SQLite FTS5 keyword search plus cosine-similarity vector ranking when embeddings are configured; reciprocal-rank fusion combines results.
+- SQLite FTS5 retrieval in local mode.
+- Supabase Postgres storage with workspace-scoped documents and chunks in hosted mode.
+- pgvector cosine retrieval using 1536-dimension OpenAI or 768-dimension Ollama embeddings, plus keyword/vector reciprocal-rank fusion.
 - OpenAI cloud models or local Ollama chat and embedding models. Evidence-only mode works without either.
 - Grounded answers with evidence citations and prompt-injection resistance for retrieved document text.
 - Research workflow with a structured plan, local knowledge-base search and optional Tavily web-search leads.
 - Web dashboard for uploads, questions, research and document inventory.
-- FastAPI/OpenAPI, optional bearer API key, Docker and GitHub Actions CI.
+- FastAPI/OpenAPI, Supabase Auth, Docker and GitHub Actions CI.
 
 ## Quick start (Python 3.11+ / Windows PowerShell)
 
@@ -21,7 +23,7 @@ A full-stack, local-first research workspace with hybrid retrieval-augmented gen
     Copy-Item .env.example .env
     uvicorn research_assistant.main:app --reload
 
-Open http://127.0.0.1:8000 for the dashboard and /docs for the API.
+Open http://127.0.0.1:8000 for the dashboard and /docs for the API. SQLite is the default backend and requires no cloud credentials.
 
 ## Provider configuration
 
@@ -32,39 +34,44 @@ Set GENERATION_PROVIDER and EMBEDDING_PROVIDER independently to none, openai or 
 
 Set OLLAMA_BASE_URL, OLLAMA_CHAT_MODEL and OLLAMA_EMBEDDING_MODEL as needed. OpenAI generation and embeddings can be enabled independently. If embeddings are disabled or unavailable during ingestion, keyword retrieval remains available. Re-ingest existing documents after enabling embeddings to populate their vectors.
 
-Optional Tavily web research requires TAVILY_API_KEY. API_KEY enables shared bearer-token protection; APP_ENV=production requires API_KEY.
+Optional Tavily web research requires TAVILY_API_KEY.
 
-## SaaS authentication foundation
+## Supabase authentication and Postgres storage
 
 The app supports Supabase Auth email/password sessions. Configure `SUPABASE_URL` and
 `SUPABASE_PUBLISHABLE_KEY`; the dashboard signs users in through Supabase and sends
-their access token to the API. The API validates each token with Supabase Auth and
-uses the verified user ID to scope document ingestion, retrieval, research and listing.
-Production startup fails closed if these settings are missing. Local development
-without Supabase uses the isolated `local` development identity.
+their access token to the API. The API validates each token with Supabase Auth.
 
-**Current storage boundary:** the FastAPI application still uses SQLite. A first
-Postgres/pgvector multi-tenant schema is now defined in
-[`supabase/migrations/20261227000100_research_workspace_pgvector.sql`](supabase/migrations/20261227000100_research_workspace_pgvector.sql),
-with RLS policies for workspaces, members, documents, chunks, jobs, research runs and
-audit events. It is a schema foundation only; the application has not yet been migrated
-to the Postgres repository. See [the migration guide](docs/postgres-migration.md).
+To enable tenant-scoped Postgres storage, set the following in the server's private
+`.env`:
 
-The previously connected Supabase project contains unrelated application tables and
-must not be used for this app. No migration has been applied to any hosted database.
-A dedicated Supabase project is required before end-to-end database integration.
+    APP_ENV=production
+    DATABASE_BACKEND=supabase
+    SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+    SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+
+The application uses the caller's JWT for PostgREST requests; it does not use a
+service-role key. The first authenticated request creates a personal workspace and
+owner membership when needed. RLS policies protect workspace data. Never expose a
+service-role key or database password to the browser, and never commit credentials.
+
+To retain local SQLite storage, use `DATABASE_BACKEND=sqlite` (the default). Local
+development without Supabase uses the isolated `local` identity.
+
+See [the Postgres storage guide](docs/postgres-migration.md) for migrations,
+architecture, configuration and limitations.
 
 ## API
 
 - GET / — web dashboard
-- GET /health — health and configured provider status
+- GET /health — health, backend and configured provider status
 - POST /ingest/file — upload PDF/DOCX/TXT/Markdown
 - POST /ingest/folder — index supported files in inbox
 - POST /ask — hybrid retrieval and grounded answer
 - POST /research — research plan, knowledge-base search and optional web leads
 - GET /documents — indexed document inventory
 
-Protected endpoints accept Authorization: Bearer <API_KEY> when API_KEY is configured.
+Supabase mode requires an authenticated Supabase bearer token for workspace endpoints.
 
 ## Quality checks
 
@@ -75,6 +82,17 @@ Protected endpoints accept Authorization: Bearer <API_KEY> when API_KEY is confi
 
 ## Architecture and production limitations
 
-The app uses FastAPI, SQLite/FTS5, optional persisted embeddings, reciprocal-rank fusion and interchangeable model providers. Research planning is deterministic; Tavily adds external search leads when configured. The app has a Supabase Auth and SQLite user-scoping foundation; the Postgres schema now defines tenant-aware RLS but is not yet wired into the FastAPI runtime. OCR for scanned PDFs, streaming, background ingestion and autonomous multi-tool agents remain future work. The shared API key is not a multi-user identity system.
+The app uses FastAPI, interchangeable OpenAI/Ollama model providers, and two storage
+adapters: SQLite/FTS5 for local mode and Supabase Postgres/pgvector for hosted mode.
+The Postgres repository stores extracted text and chunks in the database; original
+file bytes are not yet persisted in Supabase Storage. Keyword matching in Postgres
+is currently a lightweight application-side ranker; vector similarity uses
+dimension-specific pgvector functions under caller RLS. Real two-user end-to-end RLS
+tests, durable background ingestion, invitations/role management, audit event
+emission, research-run persistence, OCR, streaming, and autonomous multi-tool agents
+remain future work.
 
-Before public exposure, configure a strong API_KEY and APP_ENV=production, HTTPS, secret management, per-user authorization, rate limiting, monitoring and backups. LLM providers receive retrieved passages when synthesis is enabled. Review their data policies before indexing confidential information. Never commit API keys or local databases.
+Before public exposure, configure HTTPS, secret management, rate limiting, monitoring,
+backups and operational alerts. LLM providers receive retrieved passages when
+synthesis is enabled. Review their data policies before indexing confidential
+information. Never commit API keys or local databases.

@@ -16,6 +16,7 @@ def plan_subquestions(question: str) -> list[str]:
         f"What limitations, risks, and unresolved questions concern {clean}?",
     ]
 
+
 def web_search(query: str) -> list[dict[str, str]]:
     key = get_settings().tavily_api_key
     if not key:
@@ -31,11 +32,15 @@ def web_search(query: str) -> list[dict[str, str]]:
     return [{"title": item.get("title", ""), "url": item.get("url", ""),
         "content": item.get("content", "")} for item in data.get("results", [])]
 
-def run_research(question: str, top_k: int, include_web: bool, user_id: str = "local"):
+
+def run_research(
+    question: str, top_k: int, include_web: bool, user_id: str = "local",
+    access_token: str | None = None,
+):
     subquestions = plan_subquestions(question)
-    found: dict[tuple[int, int], Source] = {}
+    found: dict[tuple[int | str, int], Source] = {}
     for subquestion in [question, *subquestions]:
-        for source in search_chunks(subquestion, top_k, user_id):
+        for source in search_chunks(subquestion, top_k, user_id, access_token):
             found[(source.document_id, source.chunk_index)] = source
     sources = list(found.values())[: top_k * 2]
     web_sources = web_search(question) if include_web else []

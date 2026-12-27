@@ -1,12 +1,19 @@
-# Postgres and pgvector foundation
+# Postgres and pgvector storage
 
-This migration adds the first durable, multi-tenant storage schema for AI Research Assistant.
+AI Research Assistant supports two storage modes:
 
-## Safety boundary
+- `DATABASE_BACKEND=sqlite` (default): local-first development and tests.
+- `DATABASE_BACKEND=supabase`: tenant-scoped Supabase Postgres through PostgREST using the caller's verified Supabase access token.
 
-**Apply this migration only to a dedicated Supabase project created for AI Research Assistant.** The previously connected Supabase project contains unrelated EnrollFlow tables and must not be used for this app. No migration has been applied to that project.
+## Dedicated project
 
-Migration: `supabase/migrations/20261227000100_research_workspace_pgvector.sql`
+The hosted database is the dedicated AI Research Assistant Supabase project. The unrelated project in the same organization was not modified.
+
+The following migrations are applied to the dedicated project:
+
+- `20261227000100_research_workspace_pgvector.sql`: seven tenant-aware tables and RLS policies.
+- `20261227000200_research_foreign_key_indexes.sql`: foreign-key supporting indexes.
+- `20261227000300_research_vector_search.sql`: RLS-invoker pgvector search functions for 1536- and 768-dimension embeddings.
 
 ## Data model
 
@@ -18,16 +25,29 @@ Migration: `supabase/migrations/20261227000100_research_workspace_pgvector.sql`
 - `research_runs`: research questions, synthesized answers and source metadata.
 - `research_audit_events`: workspace-scoped audit trail.
 
-All seven tables enable RLS. Client access is restricted to the authenticated role and policies require workspace membership. Workspace membership reads are self-only to avoid recursive RLS policy graphs. The first-owner membership is inserted after workspace creation. Invitation and role-management workflows are deliberately not exposed yet.
+All seven tables enable RLS. API requests use the user's verified JWT and publishable key; the repository does not use a service-role key. The first authenticated request creates a personal workspace and owner membership if the user has none. Workspace membership reads are self-only to avoid recursive RLS policy graphs. Invitation and role-management workflows are not exposed yet.
 
 ## Embedding dimensions
 
-OpenAI `text-embedding-3-small` defaults to 1536 dimensions; Ollama `nomic-embed-text` commonly returns 768. The schema has separate nullable vector columns and HNSW cosine indexes for those two dimensions. A chunk must populate at most one embedding column. Provider/model metadata is stored beside each vector.
+OpenAI `text-embedding-3-small` defaults to 1536 dimensions; Ollama `nomic-embed-text` commonly returns 768. The schema has separate nullable vector columns and HNSW cosine indexes for those two dimensions. The repository selects the matching column and dimension-specific SQL function.
 
-If you select a different embedding model or dimensions, add a migration and matching index rather than coercing vectors into the wrong dimension.
+If you select a different embedding model or dimensions, add a migration and matching index/function rather than coercing vectors into the wrong dimension.
+
+## Configure Supabase mode
+
+Set these in the server's private `.env` (never commit credentials):
+
+```dotenv
+APP_ENV=production
+DATABASE_BACKEND=supabase
+SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+The dashboard signs users in with Supabase Auth. API routes validate the bearer token, then use that same JWT for every PostgREST request. RLS therefore remains active for workspace creation, document ingestion, listing, and retrieval. Do not place a service-role or database password in the browser or public environment variables.
+
+To use local storage, keep `DATABASE_BACKEND=sqlite`; no Supabase credentials are needed for development mode.
 
 ## Current limitations
 
-This is the database schema foundation, not yet the running application storage adapter. The FastAPI code still uses SQLite. The next implementation stage must add a Postgres repository, workspace-aware API contracts, upload object storage, background job execution, and end-to-end RLS tests before production use.
-
-The migration has not been applied to any hosted database. A separate Supabase project is required, and its estimated cost must be reviewed before creation.
+This milestone wires document metadata, chunk ingestion, document listing, keyword retrieval and pgvector retrieval to Postgres. The SQLite path remains available. The Postgres path has unit tests with mocked PostgREST responses, but live multi-user RLS integration tests still require two real authenticated test users. File bytes are not yet stored in Supabase Storage; extracted text and chunks are stored in Postgres. Durable ingestion workers, invitation flows, audit event emission and research-run persistence remain future work.
