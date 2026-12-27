@@ -7,7 +7,6 @@ No accounts are created and the temporary workspace is deleted by user A.
 
 import json
 import os
-from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from uuid import uuid4
