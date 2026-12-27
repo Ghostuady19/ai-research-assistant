@@ -11,17 +11,22 @@ main{max-width:1050px;margin:30px auto;padding:0 20px;display:grid;gap:20px;grid
 section{background:#121b30;border:1px solid #283653;border-radius:16px;padding:22px;min-width:0}
 h2{font-size:18px;margin:0 0 14px}textarea,input,select{width:100%;background:#0b1223;border:1px solid #344361;color:#eef3ff;border-radius:9px;padding:12px;font:inherit}
 textarea{min-height:120px;resize:vertical}button{border:0;border-radius:9px;padding:11px 16px;background:#8bb5ff;color:#071326;font-weight:700;cursor:pointer;margin-top:12px}
-.row{display:flex;gap:10px;margin-top:10px}.row>*{flex:1}.result{white-space:pre-wrap;line-height:1.6;margin-top:16px}
+button.secondary{background:#344361;color:#eef3ff}.row{display:flex;gap:10px;margin-top:10px}.row>*{flex:1}.result{white-space:pre-wrap;line-height:1.6;margin-top:16px}
 .source{border-left:3px solid #79a8ff;padding:8px 12px;margin:10px 0;background:#0c1427;border-radius:0 8px 8px 0;font-size:13px}
-.status{font-size:13px;color:#9fc4ff;margin-top:10px}.wide{grid-column:1/-1}
-@media(max-width:760px){main{grid-template-columns:1fr}.wide{grid-column:auto}}
+.status{font-size:13px;color:#9fc4ff;margin-top:10px}.wide{grid-column:1/-1}.auth-actions{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:760px){main{grid-template-columns:1fr}.wide{grid-column:auto}.row{flex-direction:column}}
 </style></head>
-<body><header><h1>AI Research Assistant</h1><p>Private knowledge workspace · Hybrid retrieval · OpenAI + Ollama</p></header>
+<body><header><h1>AI Research Assistant</h1><p>Private research workspaces · Hybrid RAG · OpenAI + Ollama</p></header>
 <main>
+<section id="authPanel" class="wide" hidden><h2>Sign in to your private workspace</h2>
+<p class="muted">Your documents and search results are isolated to your signed-in account.</p>
+<div class="row"><input id="email" type="email" autocomplete="email" placeholder="Email address"><input id="password" type="password" autocomplete="current-password" placeholder="Password (minimum 8 characters)"></div>
+<div class="auth-actions"><button id="signIn">Sign in</button><button id="signUp" class="secondary">Create account</button><button id="signOut" class="secondary" hidden>Sign out</button></div>
+<div id="authStatus" class="status"></div></section>
 <section><h2>1. Add research documents</h2><p class="muted">Upload PDF, DOCX, TXT or Markdown.</p>
 <input id="file" type="file" accept=".pdf,.docx,.txt,.md"><button id="upload">Upload and index</button><div id="uploadStatus" class="status"></div></section>
 <section><h2>2. Ask your knowledge base</h2><textarea id="question" placeholder="What does the research say about RAG?"></textarea>
-<div class="row"><select id="provider"><option value="">Configured provider</option><option value="openai">OpenAI</option><option value="ollama">Ollama</option><option value="none">Evidence only</option></select><input id="apiKey" type="password" placeholder="API key (if enabled)"></div>
+<div class="row"><select id="provider"><option value="">Configured provider</option><option value="openai">OpenAI</option><option value="ollama">Ollama</option><option value="none">Evidence only</option></select></div>
 <button id="ask">Ask question</button><div id="answer" class="result"></div><div id="sources"></div></section>
 <section class="wide"><h2>3. Research agent</h2><p class="muted">Plans research angles, searches your documents and optionally adds Tavily web leads.</p>
 <textarea id="researchQuestion" placeholder="Investigate the opportunities and limitations of trustworthy AI agents."></textarea>
@@ -29,14 +34,22 @@ textarea{min-height:120px;resize:vertical}button{border:0;border-radius:9px;padd
 <button id="research">Run research workflow</button><div id="researchResult" class="result"></div></section>
 <section class="wide"><h2>Indexed documents</h2><button id="refresh">Refresh list</button><div id="documents" class="result muted"></div></section>
 </main>
-<script>
+<script type="module">
+let createClient;
 const $=id=>document.getElementById(id);
+let supabase=null, session=null, authEnabled=false;
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]))}
-function headers(){const key=$('apiKey').value;return key?{'Authorization':'Bearer '+key}:{}}
+function headers(){return session?.access_token?{'Authorization':'Bearer '+session.access_token}:{}}
 async function api(path,options={}){const response=await fetch(path,{...options,headers:{...headers(),...(options.headers||{})}});const data=await response.json().catch(()=>({detail:response.statusText}));if(!response.ok)throw new Error(data.detail||'Request failed');return data}
+function showAuth(){if(!authEnabled)return;$('authPanel').hidden=false;$('signIn').hidden=!!session;$('signUp').hidden=!!session;$('signOut').hidden=!session;$('authStatus').textContent=session?'Signed in. Your workspace is private to your account.':'Sign in or create an account to continue.'}
+async function refresh(){try{const data=await api('/documents');$('documents').textContent=data.documents.map(d=>d.filename+' — '+d.chunk_count+' chunks ('+(d.embedded_chunks||0)+' embedded)').join('\n')||'No documents indexed yet'}catch(error){$('documents').textContent=error.message}}
+$('signIn').onclick=async()=>{try{const {data,error}=await supabase.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error)throw error;session=data.session;showAuth();await refresh()}catch(error){$('authStatus').textContent=error.message}};
+$('signUp').onclick=async()=>{try{const {data,error}=await supabase.auth.signUp({email:$('email').value,password:$('password').value});if(error)throw error;session=data.session;showAuth();$('authStatus').textContent=session?'Account created and signed in.':'Check your email to confirm your account, then sign in.';await refresh()}catch(error){$('authStatus').textContent=error.message}};
+$('signOut').onclick=async()=>{try{const {error}=await supabase.auth.signOut();if(error)throw error;session=null;showAuth();await refresh()}catch(error){$('authStatus').textContent=error.message}};
 $('upload').onclick=async()=>{try{const file=$('file').files[0];if(!file)throw new Error('Choose a file first');const form=new FormData();form.append('file',file);const data=await api('/ingest/file',{method:'POST',body:form});$('uploadStatus').textContent='Indexed '+data.filename+': '+data.chunks_created+' chunks';await refresh()}catch(error){$('uploadStatus').textContent=error.message}};
 $('ask').onclick=async()=>{try{$('answer').textContent='Searching…';$('sources').innerHTML='';const data=await api('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('question').value,provider:$('provider').value||null})});$('answer').textContent=data.answer+'\n\nMode: '+data.mode;$('sources').innerHTML='<h3>Sources</h3>'+data.sources.map(s=>'<div class="source"><b>'+escapeHTML(s.filename)+'</b> · chunk '+s.chunk_index+' · '+escapeHTML(s.retrieval)+'<br>'+escapeHTML(s.text)+'</div>').join('')}catch(error){$('answer').textContent=error.message}};
 $('research').onclick=async()=>{try{$('researchResult').textContent='Planning and searching…';const data=await api('/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('researchQuestion').value,include_web:$('web').checked})});$('researchResult').textContent='Research plan:\n- '+data.subquestions.join('\n- ')+'\n\n'+data.synthesis+'\n\nWeb sources: '+data.web_sources.length}catch(error){$('researchResult').textContent=error.message}};
-async function refresh(){try{const data=await api('/documents');$('documents').textContent=data.documents.map(d=>d.filename+' — '+d.chunk_count+' chunks ('+(d.embedded_chunks||0)+' embedded)').join('\n')||'No documents indexed yet'}catch(error){$('documents').textContent=error.message}}
-$('refresh').onclick=refresh;refresh();
+$('refresh').onclick=refresh;
+async function boot(){try{const cfg=await api('/client-config');authEnabled=cfg.auth_enabled;if(authEnabled){({createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.1'));supabase=createClient(cfg.supabase_url,cfg.supabase_publishable_key);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_event,newSession)=>{session=newSession;showAuth();refresh()});showAuth()}await refresh()}catch(error){$('documents').textContent=error.message}}
+boot();
 </script></body></html>
