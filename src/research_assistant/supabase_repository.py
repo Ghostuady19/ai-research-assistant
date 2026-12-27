@@ -166,7 +166,8 @@ class SupabaseRepository:
         document_query = urlencode(
             {"select": "id,filename", "workspace_id": f"eq.{workspace_id}", "limit": "1000"}
         )
-        documents = {item["id"]: item["filename"] for item in self._request("GET", f"research_documents?{document_query}")}
+        document_rows = self._request("GET", f"research_documents?{document_query}")
+        documents = {item["id"]: item["filename"] for item in document_rows}
         chunk_query = urlencode(
             {
                 "select": "document_id,chunk_index,content,embedding_1536,embedding_768",
@@ -206,12 +207,13 @@ class SupabaseRepository:
                     "p_match_count": max(top_k * 5, 20),
                 },
             )
-            for rank, item in enumerate(semantic, 1):
+            lexical_keys = {(entry[1]["document_id"], entry[1]["chunk_index"]) for entry in lexical}
+        for rank, item in enumerate(semantic, 1):
                 key = (item["document_id"], item["chunk_index"])
                 if key not in scores:
                     scores[key] = {"item": item, "score": 0.0, "method": "semantic"}
                 scores[key]["score"] += 1 / (60 + rank)
-                scores[key]["method"] = "hybrid" if key in { (entry[1]["document_id"], entry[1]["chunk_index"]) for entry in lexical } else "semantic"
+                scores[key]["method"] = "hybrid" if key in lexical_keys else "semantic"
 
         ordered = sorted(scores.values(), key=lambda entry: entry["score"], reverse=True)
         return [
