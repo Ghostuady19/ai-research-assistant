@@ -1,11 +1,13 @@
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from research_assistant.auth import AuthContext, get_auth_context
 from research_assistant.config import get_settings
@@ -22,6 +24,16 @@ from research_assistant.research import run_research
 from research_assistant.retrieval import search_chunks
 from research_assistant.services import build_grounded_answer
 from research_assistant.supabase_repository import SupabaseRepository
+from research_assistant.supabase_admin import SupabaseAdminRepository
+
+class WorkspaceInvitationRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    role: Literal["member", "admin"] = "member"
+
+
+class WorkspaceMemberRoleRequest(BaseModel):
+    role: Literal["member", "admin"]
+
 
 STATIC_DIR = Path(os.environ.get("STATIC_DIR", Path(__file__).resolve().parents[2] / "static"))
 
@@ -69,6 +81,7 @@ def client_config():
         "supabase_url": settings.supabase_url,
         "supabase_publishable_key": settings.supabase_publishable_key,
         "auth_enabled": bool(settings.supabase_url and settings.supabase_publishable_key),
+        "collaboration_enabled": bool(settings.supabase_url and settings.supabase_service_role_key and settings.public_app_url),
     }
 
 
@@ -176,6 +189,139 @@ def list_workspaces(auth: Annotated[AuthContext, Depends(get_auth_context)]):
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"workspaces": workspaces}
+
+
+def _workspace_admin() -> SupabaseAdminRepository:
+    settings = get_settings()
+    if settings.database_backend.lower() != "supabase":
+        raise HTTPException(status_code=404, detail="Workspace collaboration is available in Supabase mode")
+    try:
+        return SupabaseAdminRepository()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/workspaces/{workspace_id}/members")
+def workspace_members(
+    workspace_id: UUID,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+):
+    try:
+        members = _workspace_admin().list_members(auth.user_id, str(workspace_id))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"members": members}
+
+
+@app.get("/workspaces/{workspace_id}/invitations")
+def workspace_invitations(
+    workspace_id: UUID,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+):
+    try:
+        invitations = _workspace_admin().list_invitations(auth.user_id, str(workspace_id))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"invitations": invitations}
+
+
+@app.post("/workspaces/{workspace_id}/invitations")
+def invite_workspace_member(
+    workspace_id: UUID,
+    request: WorkspaceInvitationRequest,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+):
+    try:
+        invitation = _workspace_admin().invite_member(
+            auth.user_id, str(workspace_id), request.email, request.role
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"invitation": invitation, "message": "Invitation email sent"}
+
+
+@app.delete("/workspaces/{workspace_id}/invitations/{invitation_id}")
+def revoke_workspace_invitation(
+    workspace_id: UUID,
+    invitation_id: UUID,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+):
+    try:
+        revoked = _workspace_admin().revoke_invitation(
+            auth.user_id, str(workspace_id), str(invitation_id)
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not revoked:
+        raise HTTPException(status_code=404, detail="Pending invitation not found")
+    return {"revoked": True}
+
+
+@app.post("/workspaces/invitations/{invitation_id}/accept")
+def accept_workspace_invitation(
+    invitation_id: UUID,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+):
+    try:
+        result = _workspace_admin().accept_invitation(
+            str(invitation_id), auth.user_id, auth.email or "", auth.email_verified
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"accepted": True, **result}
+
+
+@app.patch("/workspaces/{workspace_id}/members/{member_id}")
+def update_workspace_member_role(
+    workspace_id: UUID,
+    member_id: UUID,
+    request: WorkspaceMemberRoleRequest,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+):
+    try:
+        _workspace_admin().set_member_role(
+            auth.user_id, str(workspace_id), str(member_id), request.role
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"updated": True, "role": request.role}
+
+
+@app.delete("/workspaces/{workspace_id}/members/{member_id}")
+def remove_workspace_member(
+    workspace_id: UUID,
+    member_id: UUID,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+):
+    try:
+        _workspace_admin().remove_member(
+            auth.user_id, str(workspace_id), str(member_id)
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"removed": True}
 
 
 @app.get("/research/history")
