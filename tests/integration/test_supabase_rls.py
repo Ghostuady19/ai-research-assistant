@@ -48,6 +48,11 @@ def test_workspace_rows_are_isolated_between_two_authenticated_users():
             raw = response.read()
             return json.loads(raw.decode("utf-8")) if raw else []
 
+    user_request = Request(
+        f"{base_url}/auth/v1/user",
+        headers={"apikey": api_key, "Authorization": "Bearer " + values["SUPABASE_TEST_USER_A_JWT"]},
+    )
+    user_a = json.loads(urlopen(user_request, timeout=20).read().decode("utf-8"))
     workspace_id = str(uuid4())
     created = False
     try:
@@ -63,7 +68,7 @@ def test_workspace_rows_are_isolated_between_two_authenticated_users():
             values["SUPABASE_TEST_USER_A_JWT"],
             "POST",
             "research_workspace_members",
-            {"workspace_id": workspace_id, "role": "owner"},
+            {"workspace_id": workspace_id, "user_id": user_a["id"], "role": "owner"},
         )
 
         owner_rows = request(
