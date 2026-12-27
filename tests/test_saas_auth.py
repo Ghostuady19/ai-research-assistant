@@ -1,6 +1,8 @@
 from types import SimpleNamespace
+
 import pytest
 from fastapi import HTTPException
+
 from research_assistant import auth, database, ingestion, retrieval
 
 def test_development_identity_is_local(monkeypatch):
