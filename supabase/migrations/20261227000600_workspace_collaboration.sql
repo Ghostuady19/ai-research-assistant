@@ -16,7 +16,7 @@ create table if not exists public.research_workspace_invitations (
     expires_at timestamptz not null default (now() + interval '7 days'),
     created_at timestamptz not null default now(),
     check (
-        (status = 'accepted' and accepted_by is not null and accepted_at is not null)
+        (status = 'accepted' and accepted_at is not null)
         or status <> 'accepted'
     )
 );
