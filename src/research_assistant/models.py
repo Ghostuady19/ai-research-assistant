@@ -9,7 +9,6 @@ class AskRequest(BaseModel):
 
 class Source(BaseModel):
     document_id: int | str
-    status: str = "queued"
     filename: str
     chunk_index: int
     text: str
@@ -27,6 +26,7 @@ class IngestResponse(BaseModel):
     filename: str
     chunks_created: int
     document_id: int | str
+    status: str = "completed"
 
 
 class ResearchRequest(BaseModel):
