@@ -11,6 +11,9 @@ def settings():
         embedding_provider="ollama",
         ollama_embedding_model="nomic-embed-text",
         openai_embedding_model="text-embedding-3-small",
+        generation_provider="ollama",
+        openai_model="gpt-4.1-mini",
+        ollama_chat_model="llama3.2",
     )
 
 
