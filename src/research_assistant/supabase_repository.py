@@ -68,7 +68,7 @@ class SupabaseRepository:
                 "apikey": self.api_key,
                 "Authorization": f"Bearer {self.access_token}",
                 "Content-Type": media_type,
-                "x-upsert": "false",
+                "x-upsert": "true",
             },
         )
         try:
