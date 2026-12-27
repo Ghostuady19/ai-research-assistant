@@ -1,4 +1,5 @@
 import pytest
+
 from research_assistant.ingestion import chunk_text
 
 
