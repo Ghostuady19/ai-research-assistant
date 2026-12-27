@@ -1,6 +1,7 @@
 import json
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+
 from research_assistant.config import get_settings
 from research_assistant.models import Source
 from research_assistant.retrieval import search_chunks
