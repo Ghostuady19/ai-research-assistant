@@ -9,8 +9,10 @@ from pypdf import PdfReader
 from research_assistant.config import get_settings
 from research_assistant.database import connection, initialize_database
 from research_assistant.embeddings import embed_text
+from research_assistant.supabase_repository import SupabaseRepository
 
 SUPPORTED_SUFFIXES = {".txt", ".md", ".pdf", ".docx"}
+
 
 def chunk_text(text: str, size: int, overlap: int) -> list[str]:
     cleaned = " ".join(text.split())
@@ -29,6 +31,7 @@ def chunk_text(text: str, size: int, overlap: int) -> list[str]:
         start = end - overlap
     return chunks
 
+
 def extract_text(filename: str, raw: bytes) -> str:
     suffix = Path(filename).suffix.lower()
     if suffix in {".txt", ".md"}:
@@ -39,11 +42,21 @@ def extract_text(filename: str, raw: bytes) -> str:
         return "\n".join(p.text for p in Document(io.BytesIO(raw)).paragraphs)
     raise ValueError("Supported formats are .txt, .md, .pdf, and .docx")
 
-def ingest_text(filename: str, text: str, user_id: str = "local") -> tuple[int, int]:
+
+def ingest_text(
+    filename: str, text: str, user_id: str = "local", access_token: str | None = None
+) -> tuple[int | str, int]:
     if not text.strip():
         raise ValueError("Document is empty or contains no extractable text")
     settings = get_settings()
     chunks = chunk_text(text, settings.chunk_size, settings.chunk_overlap)
+    if settings.database_backend.lower() == "supabase":
+        if not access_token:
+            raise RuntimeError("A verified Supabase access token is required for Postgres storage")
+        return SupabaseRepository(access_token, user_id).ingest_document(Path(filename).name, text, chunks)
+    if settings.database_backend.lower() != "sqlite":
+        raise ValueError("DATABASE_BACKEND must be sqlite or supabase")
+
     digest = hashlib.sha256(f"{user_id}:{text}".encode()).hexdigest()
     initialize_database()
     with connection() as conn:
@@ -69,19 +82,26 @@ def ingest_text(filename: str, text: str, user_id: str = "local") -> tuple[int, 
         )
     return doc_id, len(chunks)
 
-def ingest_bytes(filename: str, raw: bytes, user_id: str = "local") -> tuple[int, int]:
-    return ingest_text(filename, extract_text(filename, raw), user_id)
 
-def ingest_file(path: Path, user_id: str = "local") -> tuple[int, int]:
+def ingest_bytes(
+    filename: str, raw: bytes, user_id: str = "local", access_token: str | None = None
+) -> tuple[int | str, int]:
+    return ingest_text(filename, extract_text(filename, raw), user_id, access_token)
+
+
+def ingest_file(
+    path: Path, user_id: str = "local", access_token: str | None = None
+) -> tuple[int | str, int]:
     if path.suffix.lower() not in SUPPORTED_SUFFIXES:
         raise ValueError("Unsupported document format")
-    return ingest_bytes(path.name, path.read_bytes(), user_id)
+    return ingest_bytes(path.name, path.read_bytes(), user_id, access_token)
 
-def ingest_folder(folder: Path, user_id: str = "local"):
+
+def ingest_folder(folder: Path, user_id: str = "local", access_token: str | None = None):
     folder.mkdir(parents=True, exist_ok=True)
     results = []
     for path in sorted(folder.iterdir()):
         if path.is_file() and path.suffix.lower() in SUPPORTED_SUFFIXES:
-            doc_id, count = ingest_file(path, user_id)
+            doc_id, count = ingest_file(path, user_id, access_token)
             results.append((path.name, doc_id, count))
     return results
