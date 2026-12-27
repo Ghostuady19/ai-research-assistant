@@ -35,12 +35,12 @@ def web_search(query: str) -> list[dict[str, str]]:
 
 def run_research(
     question: str, top_k: int, include_web: bool, user_id: str = "local",
-    access_token: str | None = None,
+    access_token: str | None = None, workspace_id: str | None = None,
 ):
     subquestions = plan_subquestions(question)
     found: dict[tuple[int | str, int], Source] = {}
     for subquestion in [question, *subquestions]:
-        for source in search_chunks(subquestion, top_k, user_id, access_token):
+        for source in search_chunks(subquestion, top_k, user_id, access_token, workspace_id):
             found[(source.document_id, source.chunk_index)] = source
     sources = list(found.values())[: top_k * 2]
     web_sources = web_search(question) if include_web else []
