@@ -129,13 +129,12 @@ class SupabaseRepository:
     def _vector_literal(vector: list[float]) -> str:
         return "[" + ",".join(format(value, ".9g") for value in vector) + "]"
 
-    def ingest_document(
-        self, filename: str, text: str, chunks: list[str], raw_bytes: bytes | None = None,
-        media_type: str | None = None,
+    def enqueue_document(
+        self, filename: str, raw_bytes: bytes, media_type: str | None = None
     ) -> tuple[str, int]:
-        """Persist the original upload and enqueue work; a separate worker creates chunks."""
+        """Persist original bytes and enqueue all extraction, chunking, and embedding work."""
         workspace_id = self.workspace_id()
-        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        digest = hashlib.sha256(raw_bytes).hexdigest()
         query = urlencode(
             {
                 "select": "id,status",
@@ -150,7 +149,6 @@ class SupabaseRepository:
 
         document_id = existing[0]["id"] if existing else str(uuid.uuid4())
         object_path = f"{workspace_id}/{document_id}/{quote(filename, safe='')}"
-        raw_bytes = raw_bytes if raw_bytes is not None else text.encode("utf-8")
         media_type = media_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
         document_payload = {
             "id": document_id,
