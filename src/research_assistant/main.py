@@ -84,7 +84,7 @@ def client_config():
         "auth_enabled": bool(settings.supabase_url and settings.supabase_publishable_key),
         "collaboration_enabled": bool(
             settings.supabase_url
-            and settings.supabase_service_role_key
+            and (settings.supabase_secret_key or settings.supabase_service_role_key)
             and settings.public_app_url
         ),
     }
