@@ -171,3 +171,18 @@ def test_selected_workspace_is_used_after_membership_check(monkeypatch):
     assert repository.workspace_id() == "workspace-456"
     assert repository.workspace_id() == "workspace-456"
     assert len(calls) == 1
+
+
+def test_malformed_workspace_id_is_rejected_before_database_request(monkeypatch):
+    monkeypatch.setattr(supabase_repository, "get_settings", settings)
+    repository = SupabaseRepository("user-jwt", "user-123", "not-a-uuid")
+    monkeypatch.setattr(
+        repository, "_request",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("database should not be queried")),
+    )
+    try:
+        repository.workspace_id()
+    except PermissionError as exc:
+        assert "invalid" in str(exc)
+    else:
+        raise AssertionError("Malformed workspace IDs must be rejected")
