@@ -1,10 +1,17 @@
 import json
+from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from fastapi import Header, HTTPException
 
 from research_assistant.config import get_settings
+
+
+@dataclass(frozen=True)
+class AuthContext:
+    user_id: str
+    access_token: str | None = None
 
 
 def verify_supabase_access_token(token: str) -> dict:
@@ -29,6 +36,7 @@ def verify_supabase_access_token(token: str) -> dict:
         raise HTTPException(status_code=401, detail="Authentication provider returned no user")
     return user
 
+
 def get_current_user(authorization: str | None = Header(default=None)) -> str:
     settings = get_settings()
     configured = bool(settings.supabase_url and settings.supabase_publishable_key)
@@ -38,4 +46,15 @@ def get_current_user(authorization: str | None = Header(default=None)) -> str:
         return "local"
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Sign in to access your workspace")
-    return verify_supabase_access_token(authorization.removeprefix("Bearer ").strip())["id"]
+    token = authorization.removeprefix("Bearer ").strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Sign in to access your workspace")
+    return verify_supabase_access_token(token)["id"]
+
+
+def get_auth_context(authorization: str | None = Header(default=None)) -> AuthContext:
+    user_id = get_current_user(authorization)
+    token = authorization.removeprefix("Bearer ").strip() if authorization and authorization.startswith("Bearer ") else None
+    if get_settings().database_backend.lower() == "supabase" and not token:
+        raise HTTPException(status_code=401, detail="Sign in to access your workspace")
+    return AuthContext(user_id=user_id, access_token=token)
