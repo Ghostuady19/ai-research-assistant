@@ -1,8 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
-
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
 
 class Settings(BaseSettings):
     app_name: str = "AI Research Assistant"
@@ -21,10 +19,10 @@ class Settings(BaseSettings):
     ollama_chat_model: str = "llama3.2"
     ollama_embedding_model: str = "nomic-embed-text"
     tavily_api_key: str | None = None
-    api_key: str | None = None
+    supabase_url: str | None = None
+    supabase_publishable_key: str | None = None
     max_upload_mb: int = 15
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
-
 
 @lru_cache
 def get_settings() -> Settings:
