@@ -98,3 +98,42 @@ def test_vector_search_uses_dimension_specific_rpc_and_returns_sources(monkeypat
     assert results[0].document_id == "document-123"
     assert results[0].filename == "notes.md"
     assert results[0].retrieval == "semantic"
+
+
+
+def test_supabase_ingestion_uploads_original_and_tracks_job(monkeypatch):
+    monkeypatch.setattr(supabase_repository, "get_settings", settings)
+    monkeypatch.setattr(supabase_repository, "embed_text", lambda _text: [0.1] * 768)
+    repository = SupabaseRepository("user-jwt", "user-123")
+    monkeypatch.setattr(repository, "workspace_id", lambda: "workspace-123")
+    requests = []
+    uploads = []
+
+    def fake_request(method, path, payload=None):
+        requests.append((method, path, payload))
+        if method == "GET":
+            return []
+        if path == "research_ingestion_jobs?select=id":
+            return [{"id": "job-123"}]
+        return []
+
+    def fake_storage(method, path, raw=None, media_type="application/octet-stream"):
+        uploads.append((method, path, raw, media_type))
+        return {}
+
+    monkeypatch.setattr(repository, "_request", fake_request)
+    monkeypatch.setattr(repository, "_storage_request", fake_storage)
+    monkeypatch.setattr(repository, "_delete_storage_object", lambda _path: None)
+
+    document_id, count = repository.ingest_document(
+        "notes.md", "hello world", ["hello world"], b"# hello world", "text/markdown"
+    )
+
+    assert document_id
+    assert count == 1
+    assert uploads[0][0] == "POST"
+    assert uploads[0][1].startswith("object/research-documents/workspace-123/")
+    assert uploads[0][2] == b"# hello world"
+    assert uploads[0][3] == "text/markdown"
+    assert any("research_ingestion_jobs" in path and payload.get("status") == "completed"
+               for _, path, payload in requests if payload)
