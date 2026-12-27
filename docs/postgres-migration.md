@@ -18,7 +18,7 @@ The migration sequence creates the seven research tables, indexes and RLS polici
 - Members cannot administer workspace membership.
 - The workspace owner cannot demote or remove themselves.
 - Invitations are stored with normalized email, workspace, role, status and expiry (one hour by default, matching Supabase Auth's default email-link lifetime). Expired pending invitations are retired before a replacement is created. Acceptance requires a verified Supabase Auth email that exactly matches the invitation.
-- The normal research data API continues to use the caller's JWT and RLS. Only collaboration administration and the background worker use the service-role key, inside trusted server processes.
+- The normal research data API continues to use the caller's JWT and RLS. Only collaboration administration and the background worker use a server secret key, inside trusted server processes. Prefer the modern `SUPABASE_SECRET_KEY` (`sb_secret_...`); the legacy `SUPABASE_SERVICE_ROLE_KEY` JWT remains supported for existing environments.
 
 ## Configure Supabase mode
 
@@ -29,11 +29,11 @@ APP_ENV=production
 DATABASE_BACKEND=supabase
 SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-SUPABASE_SERVICE_ROLE_KEY=sb_secret_or_legacy_service_role_key
+SUPABASE_SECRET_KEY=sb_secret_...\n# Legacy fallback only: SUPABASE_SERVICE_ROLE_KEY=eyJ...
 PUBLIC_APP_URL=https://your-application.example.com
 ```
 
-Add a matching wildcard such as `https://your-application.example.com/**` to Supabase Auth's allowed redirect URLs. The Auth invitation link redirects to the application with an invitation ID; the signed-in recipient must use the same verified email address to accept. Do not place the service-role key in browser code, public environment variables, or source control.
+Add a matching wildcard such as `https://your-application.example.com/**` to Supabase Auth's allowed redirect URLs. The Auth invitation link redirects to the application with an invitation ID; the signed-in recipient must use the same verified email address to accept. Do not place either server key in browser code, public environment variables, or source control.
 
 To use local storage, keep `DATABASE_BACKEND=sqlite`; no Supabase credentials are needed for development mode.
 
