@@ -35,7 +35,7 @@ button.secondary{background:#344361;color:#eef3ff}.row{display:flex;gap:10px;mar
 <section class="wide"><h2>Indexed documents</h2><button id="refresh">Refresh list</button><div id="documents" class="result muted"></div></section>
 </main>
 <script type="module">
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+let createClient;
 const $=id=>document.getElementById(id);
 let supabase=null, session=null, authEnabled=false;
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]))}
@@ -50,6 +50,6 @@ $('upload').onclick=async()=>{try{const file=$('file').files[0];if(!file)throw n
 $('ask').onclick=async()=>{try{$('answer').textContent='Searching…';$('sources').innerHTML='';const data=await api('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('question').value,provider:$('provider').value||null})});$('answer').textContent=data.answer+'\n\nMode: '+data.mode;$('sources').innerHTML='<h3>Sources</h3>'+data.sources.map(s=>'<div class="source"><b>'+escapeHTML(s.filename)+'</b> · chunk '+s.chunk_index+' · '+escapeHTML(s.retrieval)+'<br>'+escapeHTML(s.text)+'</div>').join('')}catch(error){$('answer').textContent=error.message}};
 $('research').onclick=async()=>{try{$('researchResult').textContent='Planning and searching…';const data=await api('/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('researchQuestion').value,include_web:$('web').checked})});$('researchResult').textContent='Research plan:\n- '+data.subquestions.join('\n- ')+'\n\n'+data.synthesis+'\n\nWeb sources: '+data.web_sources.length}catch(error){$('researchResult').textContent=error.message}};
 $('refresh').onclick=refresh;
-async function boot(){try{const cfg=await api('/client-config');authEnabled=cfg.auth_enabled;if(authEnabled){supabase=createClient(cfg.supabase_url,cfg.supabase_publishable_key);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_event,newSession)=>{session=newSession;showAuth();refresh()});showAuth()}await refresh()}catch(error){$('documents').textContent=error.message}}
+async function boot(){try{const cfg=await api('/client-config');authEnabled=cfg.auth_enabled;if(authEnabled){({createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.1'));supabase=createClient(cfg.supabase_url,cfg.supabase_publishable_key);const {data}=await supabase.auth.getSession();session=data.session;supabase.auth.onAuthStateChange((_event,newSession)=>{session=newSession;showAuth();refresh()});showAuth()}await refresh()}catch(error){$('documents').textContent=error.message}}
 boot();
 </script></body></html>
