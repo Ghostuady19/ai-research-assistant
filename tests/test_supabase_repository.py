@@ -39,44 +39,6 @@ def test_workspace_is_created_and_owner_membership_is_inserted(monkeypatch):
     )
 
 
-def test_ingestion_persists_768_dimension_ollama_embeddings(monkeypatch):
-    monkeypatch.setattr(supabase_repository, "get_settings", settings)
-    monkeypatch.setattr(supabase_repository, "embed_text", lambda _text: [0.25] * 768)
-    repository = SupabaseRepository("user-jwt", "user-123")
-    monkeypatch.setattr(repository, "workspace_id", lambda: "workspace-123")
-    inserted_chunks = []
-    requests = []
-
-    def fake_request(method, path, payload=None):
-        requests.append((method, path, payload))
-        if method == "GET":
-            return []
-        if path == "research_ingestion_jobs?select=id":
-            return [{"id": "job-123"}]
-        if path == "research_document_chunks":
-            inserted_chunks.extend(payload)
-            return []
-        return []
-
-    monkeypatch.setattr(repository, "_request", fake_request)
-    monkeypatch.setattr(repository, "_storage_request", lambda *_args, **_kwargs: {})
-    monkeypatch.setattr(repository, "_delete_storage_object", lambda _path: None)
-
-    document_id, count = repository.ingest_document("notes.md", "hello world", ["hello world"])
-
-    assert document_id
-    assert count == 1
-    assert len(inserted_chunks[0]["embedding_768"].strip("[]").split(",")) == 768
-    assert "embedding_1536" not in inserted_chunks[0]
-    assert inserted_chunks[0]["workspace_id"] == "workspace-123"
-    assert any(
-        path.startswith("research_ingestion_jobs?id=eq.job-123")
-        and payload.get("status") == "completed"
-        for _, path, payload in requests
-        if payload
-    )
-
-
 def test_vector_search_uses_dimension_specific_rpc_and_returns_sources(monkeypatch):
     monkeypatch.setattr(supabase_repository, "get_settings", settings)
     monkeypatch.setattr(supabase_repository, "embed_text", lambda _text: [0.5] * 768)
@@ -111,9 +73,9 @@ def test_vector_search_uses_dimension_specific_rpc_and_returns_sources(monkeypat
 
 
 
-def test_supabase_ingestion_uploads_original_and_tracks_job(monkeypatch):
+
+def test_supabase_ingestion_uploads_and_enqueues_without_embedding(monkeypatch):
     monkeypatch.setattr(supabase_repository, "get_settings", settings)
-    monkeypatch.setattr(supabase_repository, "embed_text", lambda _text: [0.1] * 768)
     repository = SupabaseRepository("user-jwt", "user-123")
     monkeypatch.setattr(repository, "workspace_id", lambda: "workspace-123")
     requests = []
@@ -133,17 +95,42 @@ def test_supabase_ingestion_uploads_original_and_tracks_job(monkeypatch):
 
     monkeypatch.setattr(repository, "_request", fake_request)
     monkeypatch.setattr(repository, "_storage_request", fake_storage)
-    monkeypatch.setattr(repository, "_delete_storage_object", lambda _path: None)
 
     document_id, count = repository.ingest_document(
         "notes.md", "hello world", ["hello world"], b"# hello world", "text/markdown"
     )
 
     assert document_id
-    assert count == 1
+    assert count == 0
     assert uploads[0][0] == "POST"
     assert uploads[0][1].startswith("object/research-documents/workspace-123/")
     assert uploads[0][2] == b"# hello world"
     assert uploads[0][3] == "text/markdown"
-    assert any("research_ingestion_jobs" in path and payload.get("status") == "completed"
-               for _, path, payload in requests if payload)
+    document_insert = next(payload for method, path, payload in requests if path == "research_documents")
+    assert document_insert["status"] == "queued"
+    job_insert = next(payload for method, path, payload in requests if path == "research_ingestion_jobs?select=id")
+    assert job_insert["status"] == "queued"
+    assert job_insert["document_id"] == document_id
+    assert not any(path == "research_document_chunks" for _, path, _ in requests)
+
+
+def test_research_run_persists_sources_and_emits_audit_event(monkeypatch):
+    monkeypatch.setattr(supabase_repository, "get_settings", settings)
+    repository = SupabaseRepository("user-jwt", "user-123")
+    monkeypatch.setattr(repository, "workspace_id", lambda: "workspace-123")
+    calls = []
+
+    def fake_request(method, path, payload=None):
+        calls.append((method, path, payload))
+        if path == "research_runs?select=id":
+            return [{"id": "run-123"}]
+        return []
+
+    monkeypatch.setattr(repository, "_request", fake_request)
+    run_id = repository.create_research_run(
+        "What is RAG?", "A grounded synthesis.", [{"document_id": "doc-1"}], {"subquestions": ["q1"]}
+    )
+    assert run_id == "run-123"
+    assert calls[0][2]["sources"] == [{"document_id": "doc-1"}]
+    assert calls[1][1] == "research_audit_events"
+    assert calls[1][2]["event_type"] == "research.completed"
