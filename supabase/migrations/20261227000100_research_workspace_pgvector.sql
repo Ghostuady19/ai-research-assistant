@@ -323,5 +323,4 @@ grant select, insert on public.research_ingestion_jobs to authenticated;
 grant select, insert on public.research_runs to authenticated;
 grant select, insert on public.research_audit_events to authenticated;
 grant usage, select on sequence public.research_document_chunks_id_seq to authenticated;
-grant usage, select on sequence public.research_ingestion_jobs_id_seq to authenticated;
 grant usage, select on sequence public.research_audit_events_id_seq to authenticated;
