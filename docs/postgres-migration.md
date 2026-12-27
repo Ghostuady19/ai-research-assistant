@@ -33,7 +33,7 @@ SUPABASE_SERVICE_ROLE_KEY=sb_secret_or_legacy_service_role_key
 PUBLIC_APP_URL=https://your-application.example.com
 ```
 
-Add `PUBLIC_APP_URL` to Supabase Auth's allowed redirect URLs. The Auth invitation link redirects to the application with an invitation ID; the signed-in recipient must use the same verified email address to accept. Do not place the service-role key in browser code, public environment variables, or source control.
+Add a matching wildcard such as `https://your-application.example.com/**` to Supabase Auth's allowed redirect URLs. The Auth invitation link redirects to the application with an invitation ID; the signed-in recipient must use the same verified email address to accept. Do not place the service-role key in browser code, public environment variables, or source control.
 
 To use local storage, keep `DATABASE_BACKEND=sqlite`; no Supabase credentials are needed for development mode.
 
