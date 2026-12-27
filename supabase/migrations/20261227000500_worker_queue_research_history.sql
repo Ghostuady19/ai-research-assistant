@@ -18,15 +18,22 @@ begin
         raise exception 'worker id is required';
     end if;
 
-    update public.research_ingestion_jobs
-       set status = 'failed',
-           error_message = coalesce(error_message, 'Worker lease expired after maximum attempts'),
-           finished_at = clock_timestamp(),
-           locked_at = null,
-           locked_by = null
-     where status = 'processing'
-       and locked_at < clock_timestamp() - pg_catalog.make_interval(secs => greatest(30, least(p_lease_seconds, 3600)))
-       and attempts >= max_attempts;
+    with exhausted as (
+        update public.research_ingestion_jobs
+           set status = 'failed',
+               error_message = coalesce(error_message, 'Worker lease expired after maximum attempts'),
+               finished_at = clock_timestamp(),
+               locked_at = null,
+               locked_by = null
+         where status = 'processing'
+           and locked_at < clock_timestamp()
+               - pg_catalog.make_interval(secs => greatest(30, least(p_lease_seconds, 3600)))
+           and attempts >= max_attempts
+        returning document_id
+    )
+    update public.research_documents as document
+       set status = 'failed'
+     where document.id in (select document_id from exhausted where document_id is not null);
 
     return query
     with candidates as (
