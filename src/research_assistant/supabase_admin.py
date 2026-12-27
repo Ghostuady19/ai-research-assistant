@@ -18,7 +18,8 @@ class SupabaseAdminRepository:
         server_key = settings.supabase_secret_key or settings.supabase_service_role_key
         if not settings.supabase_url or not server_key:
             raise RuntimeError(
-                "SUPABASE_URL and SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY) are required for workspace administration"
+                "SUPABASE_URL and SUPABASE_SECRET_KEY (or legacy "
+                "SUPABASE_SERVICE_ROLE_KEY) are required for workspace administration"
             )
         self.base_url = settings.supabase_url.rstrip("/")
         self.key = server_key
