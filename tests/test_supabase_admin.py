@@ -95,3 +95,24 @@ def test_admin_cannot_remove_member(monkeypatch):
     repo = repository(monkeypatch, [{"role": "admin"}])
     with pytest.raises(PermissionError, match="Only the workspace owner"):
         repo.remove_member("user-admin", "workspace-1", "user-member")
+
+
+def test_existing_user_gets_magic_link_without_creating_an_account(monkeypatch):
+    repo = repository(monkeypatch, [{"role": "owner"}])
+    calls = []
+
+    def send(method, path, payload):
+        calls.append((method, path, payload))
+        if path.startswith("invite?"):
+            raise ValueError("Supabase Auth could not send the invitation: User already registered")
+        return {"message": "Magic link sent"}
+
+    monkeypatch.setattr(repo, "_auth_admin_request", send)
+    invitation = repo.invite_member(
+        "user-owner", "workspace-1", "existing@example.com", "member"
+    )
+    assert invitation["delivery"] == "existing_user_magic_link"
+    assert len(calls) == 2
+    assert calls[1][0] == "POST"
+    assert calls[1][1].startswith("otp?")
+    assert calls[1][2] == {"email": "existing@example.com", "create_user": False}
