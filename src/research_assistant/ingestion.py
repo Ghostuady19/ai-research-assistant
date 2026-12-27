@@ -1,10 +1,16 @@
 import hashlib
+import io
+import json
 from pathlib import Path
+
+from docx import Document
+from pypdf import PdfReader
 
 from research_assistant.config import get_settings
 from research_assistant.database import connection, initialize_database
+from research_assistant.embeddings import embed_text
 
-SUPPORTED_SUFFIXES = {".txt", ".md"}
+SUPPORTED_SUFFIXES = {".txt", ".md", ".pdf", ".docx"}
 
 
 def chunk_text(text: str, size: int, overlap: int) -> list[str]:
@@ -25,9 +31,22 @@ def chunk_text(text: str, size: int, overlap: int) -> list[str]:
     return chunks
 
 
+def extract_text(filename: str, raw: bytes) -> str:
+    suffix = Path(filename).suffix.lower()
+    if suffix in {".txt", ".md"}:
+        return raw.decode("utf-8")
+    if suffix == ".pdf":
+        reader = PdfReader(io.BytesIO(raw))
+        return "\n".join(page.extract_text() or "" for page in reader.pages)
+    if suffix == ".docx":
+        document = Document(io.BytesIO(raw))
+        return "\n".join(paragraph.text for paragraph in document.paragraphs)
+    raise ValueError("Supported formats are .txt, .md, .pdf, and .docx")
+
+
 def ingest_text(filename: str, text: str) -> tuple[int, int]:
     if not text.strip():
-        raise ValueError("Document is empty")
+        raise ValueError("Document is empty or contains no extractable text")
     settings = get_settings()
     chunks = chunk_text(text, settings.chunk_size, settings.chunk_overlap)
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -43,17 +62,29 @@ def ingest_text(filename: str, text: str) -> tuple[int, int]:
             (Path(filename).name, digest),
         )
         doc_id = int(cursor.lastrowid)
+        rows = []
+        for index, chunk in enumerate(chunks):
+            try:
+                vector = embed_text(chunk)
+            except (RuntimeError, ValueError):
+                vector = None
+            rows.append((doc_id, index, chunk, json.dumps(vector) if vector else None))
         conn.executemany(
-            "INSERT INTO chunks(document_id, chunk_index, content) VALUES (?, ?, ?)",
-            [(doc_id, i, chunk) for i, chunk in enumerate(chunks)],
+            "INSERT INTO chunks(document_id, chunk_index, content, embedding) "
+            "VALUES (?, ?, ?, ?)",
+            rows,
         )
     return doc_id, len(chunks)
 
 
+def ingest_bytes(filename: str, raw: bytes) -> tuple[int, int]:
+    return ingest_text(filename, extract_text(filename, raw))
+
+
 def ingest_file(path: Path) -> tuple[int, int]:
     if path.suffix.lower() not in SUPPORTED_SUFFIXES:
-        raise ValueError("Only .txt and .md files are supported")
-    return ingest_text(path.name, path.read_text(encoding="utf-8"))
+        raise ValueError("Unsupported document format")
+    return ingest_bytes(path.name, path.read_bytes())
 
 
 def ingest_folder(folder: Path):

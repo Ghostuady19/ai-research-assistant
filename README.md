@@ -1,81 +1,60 @@
 # AI Research Assistant
 
-A local-first research workspace for indexing Markdown/text documents, retrieving relevant evidence, and optionally generating grounded answers with an LLM.
+A full-stack, local-first research workspace with hybrid retrieval-augmented generation (RAG), document intelligence, optional web research, and interchangeable OpenAI/Ollama providers.
 
-## Features
-- Ingest `.txt` and `.md` files through an API or local inbox.
-- Split documents into overlapping chunks and persist them in SQLite.
-- Retrieve evidence with SQLite FTS5 full-text search.
-- Return source filenames and passages with each answer.
-- Optional OpenAI synthesis; the baseline works without an API key.
-- FastAPI, tests, Docker, and GitHub Actions CI.
+## Capabilities
 
-## Quick start (Python 3.11+)
+- PDF, DOCX, TXT and Markdown extraction, deduplication and overlapping chunking.
+- Hybrid retrieval: SQLite FTS5 keyword search plus cosine-similarity vector ranking when embeddings are configured; reciprocal-rank fusion combines results.
+- OpenAI cloud models or local Ollama chat and embedding models. Evidence-only mode works without either.
+- Grounded answers with evidence citations and prompt-injection resistance for retrieved document text.
+- Research workflow with a structured plan, local knowledge-base search and optional Tavily web-search leads.
+- Web dashboard for uploads, questions, research and document inventory.
+- FastAPI/OpenAPI, optional bearer API key, Docker and GitHub Actions CI.
 
-```bash
-python -m venv .venv
-# macOS/Linux: source .venv/bin/activate
-# Windows PowerShell: .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
-cp .env.example .env
-uvicorn research_assistant.main:app --reload
-```
+## Quick start (Python 3.11+ / Windows PowerShell)
 
-Open http://127.0.0.1:8000/docs for interactive API documentation.
+    py -3.11 -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install --upgrade pip
+    pip install -e ".[dev]"
+    Copy-Item .env.example .env
+    uvicorn research_assistant.main:app --reload
 
-## Try it
+Open http://127.0.0.1:8000 for the dashboard and /docs for the API.
 
-Copy `examples/sample_research.md` into `data/inbox/`, then:
+## Provider configuration
 
-```bash
-curl -X POST http://127.0.0.1:8000/ingest/folder
-curl -X POST http://127.0.0.1:8000/ask \
-  -H "Content-Type: application/json" \
-  -d '{"question":"What is RAG and what are its limitations?","top_k":4}'
-```
+Set GENERATION_PROVIDER and EMBEDDING_PROVIDER independently to none, openai or ollama. Configure OPENAI_API_KEY for OpenAI. For Ollama, install it and pull models:
 
-Optional LLM mode: set `OPENAI_API_KEY` and `OPENAI_MODEL` in `.env`. Never commit credentials.
+    ollama pull llama3.2
+    ollama pull nomic-embed-text
+
+Set OLLAMA_BASE_URL, OLLAMA_CHAT_MODEL and OLLAMA_EMBEDDING_MODEL as needed. OpenAI generation and embeddings can be enabled independently. If embeddings are disabled or unavailable during ingestion, keyword retrieval remains available. Re-ingest existing documents after enabling embeddings to populate their vectors.
+
+Optional Tavily web research requires TAVILY_API_KEY. API_KEY enables shared bearer-token protection; APP_ENV=production requires API_KEY.
 
 ## API
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/health` | Health check |
-| POST | `/ingest/file` | Upload one text/Markdown document |
-| POST | `/ingest/folder` | Index supported files in the inbox |
-| POST | `/ask` | Retrieve evidence and answer a question |
-| GET | `/documents` | List indexed documents |
+- GET / — web dashboard
+- GET /health — health and configured provider status
+- POST /ingest/file — upload PDF/DOCX/TXT/Markdown
+- POST /ingest/folder — index supported files in inbox
+- POST /ask — hybrid retrieval and grounded answer
+- POST /research — research plan, knowledge-base search and optional web leads
+- GET /documents — indexed document inventory
 
-## Architecture
-
-```text
-Client -> FastAPI -> Ingestion -> Chunking -> SQLite + FTS5
-                 -> Ask -> FTS5 Retrieval -> Evidence
-                                      -> Optional LLM -> Answer + Sources
-```
-
-See [docs/architecture.md](docs/architecture.md) for design and limitations.
+Protected endpoints accept Authorization: Bearer <API_KEY> when API_KEY is configured.
 
 ## Quality checks
 
-```bash
-pytest
-ruff check .
-ruff format --check .
-```
+    pytest -q
+    ruff check .
+    python -m compileall -q src tests
+    docker build -t ai-research-assistant .
 
-## Security and privacy
-This is an early local-development MVP, not a hardened public service. Keep it local until authentication, authorization, rate limiting, TLS, upload controls, and monitoring are implemented. LLM mode sends retrieved document text to the configured provider; review its data policies before indexing sensitive information. Local databases and `.env` are excluded from Git.
+## Architecture and production limitations
 
-## Roadmap
-- [x] Text/Markdown ingestion, chunking, SQLite persistence and FTS5 retrieval
-- [x] Evidence-based baseline and optional LLM synthesis
-- [x] API, tests, CI and Dockerfile
-- [ ] PDF/DOCX parsing
-- [ ] Embeddings, vector retrieval, hybrid search and reranking
-- [ ] Retrieval and answer evaluation suite
-- [ ] Authentication, web UI, observability and deployment hardening
+The app uses FastAPI, SQLite/FTS5, optional persisted embeddings, reciprocal-rank fusion and interchangeable model providers. Research planning is deterministic; Tavily adds external search leads when configured. The app does not yet provide per-user accounts, tenant-scoped authorization, OCR for scanned PDFs, streaming, background ingestion or autonomous multi-tool agents. The shared API key is not a multi-user identity system.
 
-## License
-MIT. See [LICENSE](LICENSE).
+Before public exposure, configure a strong API_KEY and APP_ENV=production, HTTPS, secret management, per-user authorization, rate limiting, monitoring and backups. LLM providers receive retrieved passages when synthesis is enabled. Review their data policies before indexing confidential information. Never commit API keys or local databases.

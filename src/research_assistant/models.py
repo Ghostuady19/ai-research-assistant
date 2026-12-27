@@ -3,7 +3,8 @@ from pydantic import BaseModel, Field
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
-    top_k: int = Field(default=4, ge=1, le=10)
+    top_k: int = Field(default=5, ge=1, le=15)
+    provider: str | None = Field(default=None, pattern="^(none|openai|ollama)$")
 
 
 class Source(BaseModel):
@@ -12,6 +13,7 @@ class Source(BaseModel):
     chunk_index: int
     text: str
     score: float
+    retrieval: str = "keyword"
 
 
 class AskResponse(BaseModel):
@@ -24,3 +26,17 @@ class IngestResponse(BaseModel):
     filename: str
     chunks_created: int
     document_id: int
+
+
+class ResearchRequest(BaseModel):
+    question: str = Field(min_length=8, max_length=2000)
+    top_k: int = Field(default=5, ge=1, le=10)
+    include_web: bool = False
+
+
+class ResearchResponse(BaseModel):
+    question: str
+    subquestions: list[str]
+    synthesis: str
+    sources: list[Source]
+    web_sources: list[dict[str, str]] = []

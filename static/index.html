@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Research Assistant</title>
+<style>
+:root{font-family:Inter,system-ui,sans-serif;color:#e8edf7;background:#0b1020}*{box-sizing:border-box}
+body{margin:0}header{padding:28px max(22px,calc((100% - 1050px)/2));border-bottom:1px solid #27314b;background:#111a30}
+h1{margin:0;font-size:clamp(24px,4vw,36px)}header p,.muted{color:#a9b7d1}header p{margin:8px 0 0}
+main{max-width:1050px;margin:30px auto;padding:0 20px;display:grid;gap:20px;grid-template-columns:1fr 1fr}
+section{background:#121b30;border:1px solid #283653;border-radius:16px;padding:22px;min-width:0}
+h2{font-size:18px;margin:0 0 14px}textarea,input,select{width:100%;background:#0b1223;border:1px solid #344361;color:#eef3ff;border-radius:9px;padding:12px;font:inherit}
+textarea{min-height:120px;resize:vertical}button{border:0;border-radius:9px;padding:11px 16px;background:#8bb5ff;color:#071326;font-weight:700;cursor:pointer;margin-top:12px}
+.row{display:flex;gap:10px;margin-top:10px}.row>*{flex:1}.result{white-space:pre-wrap;line-height:1.6;margin-top:16px}
+.source{border-left:3px solid #79a8ff;padding:8px 12px;margin:10px 0;background:#0c1427;border-radius:0 8px 8px 0;font-size:13px}
+.status{font-size:13px;color:#9fc4ff;margin-top:10px}.wide{grid-column:1/-1}
+@media(max-width:760px){main{grid-template-columns:1fr}.wide{grid-column:auto}}
+</style></head>
+<body><header><h1>AI Research Assistant</h1><p>Private knowledge workspace · Hybrid retrieval · OpenAI + Ollama</p></header>
+<main>
+<section><h2>1. Add research documents</h2><p class="muted">Upload PDF, DOCX, TXT or Markdown.</p>
+<input id="file" type="file" accept=".pdf,.docx,.txt,.md"><button id="upload">Upload and index</button><div id="uploadStatus" class="status"></div></section>
+<section><h2>2. Ask your knowledge base</h2><textarea id="question" placeholder="What does the research say about RAG?"></textarea>
+<div class="row"><select id="provider"><option value="">Configured provider</option><option value="openai">OpenAI</option><option value="ollama">Ollama</option><option value="none">Evidence only</option></select><input id="apiKey" type="password" placeholder="API key (if enabled)"></div>
+<button id="ask">Ask question</button><div id="answer" class="result"></div><div id="sources"></div></section>
+<section class="wide"><h2>3. Research agent</h2><p class="muted">Plans research angles, searches your documents and optionally adds Tavily web leads.</p>
+<textarea id="researchQuestion" placeholder="Investigate the opportunities and limitations of trustworthy AI agents."></textarea>
+<label class="muted"><input id="web" type="checkbox" style="width:auto"> Include web research (requires TAVILY_API_KEY)</label><br>
+<button id="research">Run research workflow</button><div id="researchResult" class="result"></div></section>
+<section class="wide"><h2>Indexed documents</h2><button id="refresh">Refresh list</button><div id="documents" class="result muted"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function headers(){const key=$('apiKey').value;return key?{'Authorization':'Bearer '+key}:{}}
+async function api(path,options={}){const response=await fetch(path,{...options,headers:{...headers(),...(options.headers||{})}});const data=await response.json().catch(()=>({detail:response.statusText}));if(!response.ok)throw new Error(data.detail||'Request failed');return data}
+$('upload').onclick=async()=>{try{const file=$('file').files[0];if(!file)throw new Error('Choose a file first');const form=new FormData();form.append('file',file);const data=await api('/ingest/file',{method:'POST',body:form});$('uploadStatus').textContent='Indexed '+data.filename+': '+data.chunks_created+' chunks';await refresh()}catch(error){$('uploadStatus').textContent=error.message}};
+$('ask').onclick=async()=>{try{$('answer').textContent='Searching…';$('sources').innerHTML='';const data=await api('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('question').value,provider:$('provider').value||null})});$('answer').textContent=data.answer+'\n\nMode: '+data.mode;$('sources').innerHTML='<h3>Sources</h3>'+data.sources.map(s=>'<div class="source"><b>'+s.filename+'</b> · chunk '+s.chunk_index+' · '+s.retrieval+'<br>'+s.text.replaceAll('<','&lt;')+'</div>').join('')}catch(error){$('answer').textContent=error.message}};
+$('research').onclick=async()=>{try{$('researchResult').textContent='Planning and searching…';const data=await api('/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('researchQuestion').value,include_web:$('web').checked})});$('researchResult').textContent='Research plan:\n- '+data.subquestions.join('\n- ')+'\n\n'+data.synthesis+'\n\nWeb sources: '+data.web_sources.length}catch(error){$('researchResult').textContent=error.message}};
+async function refresh(){try{const data=await api('/documents');$('documents').textContent=data.documents.map(d=>d.filename+' — '+d.chunk_count+' chunks ('+(d.embedded_chunks||0)+' embedded)').join('\n')||'No documents indexed yet'}catch(error){$('documents').textContent=error.message}}
+$('refresh').onclick=refresh;refresh();
+</script></body></html>
