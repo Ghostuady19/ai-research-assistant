@@ -194,7 +194,7 @@ def ingestion_jobs(auth: Annotated[AuthContext, Depends(get_auth_context)], limi
     if get_settings().database_backend.lower() != "supabase":
         return {"jobs": []}
     try:
-        jobs = SupabaseRepository(auth.access_token or "", auth.user_id).list_ingestion_jobs(limit)
+        jobs = SupabaseRepository(auth.access_token or "", auth.user_id, auth.workspace_id).list_ingestion_jobs(limit)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"jobs": jobs}
@@ -205,7 +205,7 @@ def audit_events(auth: Annotated[AuthContext, Depends(get_auth_context)], limit:
     if get_settings().database_backend.lower() != "supabase":
         return {"events": []}
     try:
-        events = SupabaseRepository(auth.access_token or "", auth.user_id).list_audit_events(limit)
+        events = SupabaseRepository(auth.access_token or "", auth.user_id, auth.workspace_id).list_audit_events(limit)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"events": events}
@@ -215,7 +215,7 @@ def audit_events(auth: Annotated[AuthContext, Depends(get_auth_context)], limit:
 def list_documents(auth: Annotated[AuthContext, Depends(get_auth_context)]):
     if get_settings().database_backend.lower() == "supabase":
         try:
-            documents = SupabaseRepository(auth.access_token or "", auth.user_id).list_documents()
+            documents = SupabaseRepository(auth.access_token or "", auth.user_id, auth.workspace_id).list_documents()
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {"documents": documents}
