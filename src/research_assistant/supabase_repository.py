@@ -126,6 +126,10 @@ class SupabaseRepository:
         if self._workspace_id:
             return self._workspace_id
         if self._selected_workspace_id:
+            try:
+                uuid.UUID(self._selected_workspace_id)
+            except (TypeError, ValueError, AttributeError) as exc:
+                raise PermissionError("The selected workspace ID is invalid") from exc
             query = urlencode({
                 "select": "workspace_id",
                 "workspace_id": f"eq.{self._selected_workspace_id}",
